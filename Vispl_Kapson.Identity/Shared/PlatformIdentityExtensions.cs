@@ -100,7 +100,9 @@ public static class PlatformIdentityExtensions
         services.AddSingleton<EnterpriseOidcKeyProvider>();
         services.AddScoped<IEnterpriseOidcService, EnterpriseOidcService>();
         services.AddScoped<IEnterpriseLifecycleService, EnterpriseLifecycleService>();
-        services.AddHttpClient<IHrmsIntegrationClient, HrmsIntegrationClient>();
+        services.AddTransient<CorrelationIdDelegatingHandler>();
+        services.AddHttpClient<IHrmsIntegrationClient, HrmsIntegrationClient>()
+            .AddHttpMessageHandler<CorrelationIdDelegatingHandler>();
         services.AddCascadingAuthenticationState();
 
         var routing = configuration.GetSection(PortalRoutingOptions.SectionName).Get<PortalRoutingOptions>() ?? new();

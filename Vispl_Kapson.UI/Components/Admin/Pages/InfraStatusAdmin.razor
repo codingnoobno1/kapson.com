@@ -15,6 +15,7 @@
                 <p>Live diagnostics across the physically isolated Customer vs. Enterprise databases, Vispl_Kapson 16-project layered topology, Redis/Memory cache provider, DB-gated Mobile API switches, and Kubernetes/VMSS readiness probes.</p>
             </div>
             <div class="admin-heading-actions">
+                <button type="button" class="admin-button secondary" @onclick="RefreshAsync" disabled="@IsRefreshing">@(IsRefreshing ? "Refreshing..." : "Refresh Live Telemetry ↻")</button>
                 <a class="admin-button secondary" href="/health/live" target="_blank">/health/live ↗</a>
                 <a class="admin-button primary" href="/health/ready" target="_blank">/health/ready ↗</a>
             </div>
@@ -28,6 +29,51 @@
                 <div class="infra-kpi"><small>Zone A · StorefrontDb</small><strong>@Diag.BrandStorefrontCount brands · @Diag.ActiveStoreCount stores</strong><em class="@(Diag.StorefrontDbHealthy ? "ok" : "warn")">@(Diag.StorefrontDbHealthy ? "Connected (Isolated)" : "Unreachable")</em></div>
                 <div class="infra-kpi"><small>Zone B · ErpDb (16 Portals)</small><strong>All ERP Schemas</strong><em class="@(Diag.ErpDbHealthy ? "ok" : "warn")">@(Diag.ErpDbHealthy ? "Connected" : "Unreachable")</em></div>
             </div>
+
+            <section class="admin-panel" style="margin-bottom:20px;">
+                <div class="admin-section-title">
+                    <div>
+                        <span>OBSERVABILITY · PHASES 0–4</span>
+                        <h2>Cross-Service Integration &amp; Outbox Health</h2>
+                    </div>
+                    <div class="admin-heading-actions">
+                        <a class="admin-button secondary" href="/kapmanage/finance">VISPL FinSys Ledger ↗</a>
+                        <a class="admin-button secondary" href="/kapmanage/hr">HRMS Hub ↗</a>
+                    </div>
+                </div>
+                <div class="infra-kpi-grid" style="margin-bottom:16px;">
+                    <div class="infra-kpi">
+                        <small>VISPL HRMS Federation</small>
+                        <strong>@(Diag.HrmsReachable ? $"{Diag.HrmsActiveEmployees} active staff" : "Offline / Fault-Isolated")</strong>
+                        <em class="@(Diag.HrmsReachable ? "ok" : "warn")">@(Diag.HrmsReachable ? "Connected (RS256 M2M)" : "Degraded")</em>
+                    </div>
+                    <div class="infra-kpi">
+                        <small>ERP → FinSys Outbox</small>
+                        <strong>@Diag.ErpOutboxPendingCount pending</strong>
+                        <em class="@(Diag.ErpOutboxPendingCount == 0 ? "ok" : "warn")">@(Diag.ErpOutboxPendingCount == 0 ? "Drained (15s worker)" : "Queued for relay")</em>
+                    </div>
+                    <div class="infra-kpi">
+                        <small>HRMS → FinSys Outbox</small>
+                        <strong>@Diag.HrmsOutboxPostedCount posted · @Diag.HrmsOutboxPendingCount pending</strong>
+                        <em class="@(Diag.HrmsReachable && Diag.HrmsOutboxPendingCount == 0 ? "ok" : "warn")">@(Diag.HrmsReachable ? "Synced via M2M" : "Awaiting HRMS")</em>
+                    </div>
+                    <div class="infra-kpi">
+                        <small>VISPL FinSys Trial Balance</small>
+                        <strong>@Diag.FinSysAcceptedBatches batch(es)</strong>
+                        <em class="@(Diag.FinSysIsBalanced ? "ok" : "warn")">@(Diag.FinSysIsBalanced ? "BALANCED (DR = CR)" : "IMBALANCE")</em>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <tbody>
+                            <tr><td><strong>Distributed Tracing</strong></td><td><code>X-Correlation-ID</code> active on Storefront, <code>/kapmanage</code>, OIDC IdP, FinSys API, Careers BFF, and VISPL HRMS</td></tr>
+                            <tr><td><strong>Unified FinSys Totals (kapson)</strong></td><td>DR <strong>₹@Diag.FinSysTotalDebits.ToString("N2")</strong> · CR <strong>₹@Diag.FinSysTotalCredits.ToString("N2")</strong> (@(Diag.FinSysIsBalanced ? "Balanced across HRMS + Retail ERP" : "Check ledger"))</td></tr>
+                            <tr><td><strong>HR Lifecycle Sync Inbox</strong></td><td><strong>@Diag.LifecycleInboxCount</strong> idempotent joiner/mover/leaver event(s) recorded in <code>identity.LifecycleInbox</code></td></tr>
+                            <tr><td><strong>VISPL HRMS Probe Detail</strong></td><td>@Diag.HrmsStatusMessage</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
             <div class="admin-tenant-layout">
                 <section class="admin-panel">
@@ -66,7 +112,20 @@
 
 @code {
     private InfraDiagnosticsDto? Diag;
+    private bool IsRefreshing;
 
-    protected override async Task OnInitializedAsync() =>
-        Diag = await DiagnosticsManager.GetDiagnosticsAsync();
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        IsRefreshing = true;
+        try
+        {
+            Diag = await DiagnosticsManager.GetDiagnosticsAsync(includeExternalHrms: true);
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+    }
 }

@@ -114,12 +114,16 @@ public sealed class FinSysJournalController(IFinSysJournalManager journalManager
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetReconciliationSummary(
         [FromQuery] string tenant = "kapson",
-        [FromQuery] string? source = "VISPL_HRMS",
+        [FromQuery] string? source = null,
         [FromQuery] string? fy = "FY2026-27",
         [FromQuery] int take = 25,
         CancellationToken ct = default)
     {
-        var summary = await journalManager.GetReconciliationSummaryAsync(tenant, source, fy, take, ct);
+        var normalizedSource = string.IsNullOrWhiteSpace(source) ||
+                               string.Equals(source.Trim(), "ALL", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : source.Trim();
+        var summary = await journalManager.GetReconciliationSummaryAsync(tenant, normalizedSource, fy, take, ct);
         return Ok(summary);
     }
 }

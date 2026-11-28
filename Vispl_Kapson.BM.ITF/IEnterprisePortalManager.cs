@@ -1,11 +1,13 @@
 using Vispl_Kapson.Contracts.Enterprise;
+using Vispl_Kapson.Contracts.Finance;
 
 namespace Vispl_Kapson.BM.ITF;
 
 /// <summary>
 /// Business Manager interface for all 16 Kapsons Scope Document enterprise portals.
 /// Enforces Scope Doc business rules (PSPD, Core vs Fashion discount caps, Auto TCS,
-/// 45-day IST / Replenishment PO logic, Own-Brand EAN series, Agent-based ticket routing).
+/// 45-day IST / Replenishment PO logic, Own-Brand EAN series, Agent-based ticket routing,
+/// and Retail Core -> VISPL FinSys transactional outbox relay).
 /// </summary>
 public interface IEnterprisePortalManager
 {
@@ -22,4 +24,7 @@ public interface IEnterprisePortalManager
     Task UpdateFilingStatusAsync(long id, string status, CancellationToken ct = default);
     Task UpdateQualityDecisionAsync(long id, string decision, CancellationToken ct = default);
     Task<(string SkuSeries, string EanPrefix)> GenerateOwnBrandProductionBatchAsync(string brandName, string category, string manufacturerName, int quantity, decimal directBillAmount, CancellationToken ct = default);
+    Task<string> RecordPosBillSettlementAsync(string storeCode, string posMode, decimal totalAmount, int itemCount, string billedBy, CancellationToken ct = default);
+    Task EnqueueOnlineOrderSettlementAsync(string orderNumber, string? fulfillingStoreCode, string paymentMethod, decimal totalAmount, CancellationToken ct = default);
+    Task<ErpOutboxDispatchResultDto> DispatchErpOutboxToFinSysAsync(CancellationToken ct = default);
 }

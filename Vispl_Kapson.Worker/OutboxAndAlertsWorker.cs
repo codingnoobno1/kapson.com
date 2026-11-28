@@ -1,14 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Vispl_Kapson.DL.ITF;
+using Vispl_Kapson.BM.ITF;
 
 namespace Vispl_Kapson.Worker;
 
 /// <summary>
 /// Modular background worker (aligned with Vispl.HRManagement.Worker).
-/// Processes asynchronous ERP → Storefront outbox messages and periodic retail alerts
-/// without blocking web request threads. Extractable into a dedicated K8s/VMSS worker pod later.
+/// Drains Retail Core ERP accounting outbox events (Procurement GRN + 0.1% TCS, Own-Brand Direct Bills,
+/// Store POS Settlements + FIFO COGS, and kapson.com Online Orders) into VISPL FinSys without blocking web threads.
 /// </summary>
 public sealed class OutboxAndAlertsWorker(
     IServiceScopeFactory scopeFactory,
@@ -16,18 +16,18 @@ public sealed class OutboxAndAlertsWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("Vispl_Kapson.Worker started (Outbox & Retail Alerts processor).");
+        logger.LogInformation("Vispl_Kapson.Worker started (Retail Core ERP -> FinSys Outbox processor).");
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var repo = scope.ServiceProvider.GetRequiredService<IEnterprisePortalRepository>();
-                var processed = await repo.ProcessPendingOutboxAsync(stoppingToken);
-                if (processed > 0)
+                var portal = scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>();
+                var result = await portal.DispatchErpOutboxToFinSysAsync(stoppingToken);
+                if (result.Processed > 0 || result.Failed > 0)
                 {
-                    logger.LogInformation("Vispl_Kapson.Worker processed {Count} ERP outbox event(s).", processed);
+                    logger.LogInformation("Vispl_Kapson.Worker: {Message}", result.Message);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

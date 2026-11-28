@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Vispl_Kapson.BM.ITF;
 using Vispl_Kapson.Contracts.Storefront;
 using Vispl_Kapson.DL.ITF;
@@ -7,7 +8,10 @@ namespace Vispl_Kapson.BM.Storefront;
 /// <summary>
 /// Business Manager for Storefront commerce (cleanly separates UI/API from DL per Vispl structure.md).
 /// </summary>
-public sealed class StorefrontManager(IStorefrontRepository repo) : IStorefrontManager
+public sealed class StorefrontManager(
+    IStorefrontRepository repo,
+    IEnterprisePortalManager? enterprisePortal = null,
+    ILogger<StorefrontManager>? logger = null) : IStorefrontManager
 {
     public Task<IReadOnlyList<BrandStorefrontDto>> GetPublishedBrandsAsync(string tenantKey = "kapson", CancellationToken ct = default) =>
         repo.GetPublishedBrandsAsync(tenantKey, ct);
@@ -36,8 +40,29 @@ public sealed class StorefrontManager(IStorefrontRepository repo) : IStorefrontM
     public Task<ProductDetailDto?> GetProductDetailAsync(string skuCode, string tenantKey = "kapson", CancellationToken ct = default) =>
         repo.GetProductDetailAsync(skuCode, tenantKey, ct);
 
-    public Task<(StoreOrderSummaryDto? Order, string? Error)> CreateOrderAsync(CreateStoreOrderRequest request, string tenantKey = "kapson", CancellationToken ct = default) =>
-        repo.CreateOrderAsync(request, tenantKey, ct);
+    public async Task<(StoreOrderSummaryDto? Order, string? Error)> CreateOrderAsync(CreateStoreOrderRequest request, string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        var result = await repo.CreateOrderAsync(request, tenantKey, ct);
+        if (result.Order is { TotalAmount: > 0 } order && enterprisePortal is not null)
+        {
+            try
+            {
+                await enterprisePortal.EnqueueOnlineOrderSettlementAsync(
+                    order.OrderNumber,
+                    order.PickupStoreCode,
+                    order.FulfillmentType,
+                    order.TotalAmount,
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Fault isolation: never fail storefront checkout if ERP outbox is temporarily unavailable
+                logger?.LogWarning(ex, "Could not enqueue FinSys accounting outbox for online order {OrderNo}.", order.OrderNumber);
+            }
+        }
+
+        return result;
+    }
 
     public Task<IReadOnlyList<StoreOrderSummaryDto>> GetOrdersForCustomerAsync(string emailOrCustomerId, string tenantKey = "kapson", CancellationToken ct = default) =>
         repo.GetOrdersForCustomerAsync(emailOrCustomerId, tenantKey, ct);

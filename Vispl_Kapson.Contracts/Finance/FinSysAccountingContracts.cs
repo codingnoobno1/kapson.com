@@ -87,3 +87,49 @@ public sealed record HrmsAccountingDispatchResultDto(
     DateTimeOffset DispatchedUtc,
     bool Succeeded = true,
     string? Message = null);
+
+public sealed record HrmsAccountingOutboxItemDto(
+    long Id,
+    string TenantKey,
+    string IdempotencyKey,
+    string EventType,
+    string SourceReferenceNo,
+    string FinancialYear,
+    decimal TotalDebit,
+    decimal TotalCredit,
+    int LineCount,
+    string Status,
+    int AttemptCount,
+    string? FinSysVoucherNumber,
+    string? LastError,
+    DateTimeOffset CreatedUtc,
+    DateTimeOffset? PostedUtc);
+
+public sealed record ErpOutboxDispatchResultDto(
+    int Processed,
+    int PostedToFinSys,
+    int Failed,
+    DateTimeOffset DispatchedUtc,
+    string Message);
+
+public static class RetailAccountingEventTypes
+{
+    public const string PurchaseBill = "PurchaseBill";
+    public const string OwnBrandDirectBill = "OwnBrandDirectBill";
+    public const string PosSettlement = "PosSettlement";
+    public const string OnlineOrderSettlement = "OnlineOrderSettlement";
+    public const string OutboxEnvelopeEventType = "FINSYS_JOURNAL_ENVELOPE";
+}
+
+public static class RetailAccountingNaturalKeys
+{
+    public const string InvMerchandiseFifo = "INV_MERCHANDISE_FIFO";
+    public const string TaxTcs01Control = "TAX_TCS_01_CONTROL";
+    public const string ApBrandVendor = "AP_BRAND_VENDOR";
+    public const string CashPosClearing = "CASH_POS_CLEARING";
+    public const string ArEcomPgSettlement = "AR_ECOM_PG_SETTLEMENT";
+    public const string RevRetailPosSales = "REV_RETAIL_POS_SALES";
+    public const string RevOnlineStoreSales = "REV_ONLINE_STORE_SALES";
+    public const string TaxOutputGst = "TAX_OUTPUT_GST";
+    public const string ExpCogsFifo = "EXP_COGS_FIFO";
+}

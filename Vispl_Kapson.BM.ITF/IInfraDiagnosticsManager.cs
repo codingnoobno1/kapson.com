@@ -8,4 +8,5 @@ namespace Vispl_Kapson.BM.ITF;
 public interface IInfraDiagnosticsManager
 {
     Task<InfraDiagnosticsDto> GetDiagnosticsAsync(CancellationToken ct = default);
+    Task<InfraDiagnosticsDto> GetDiagnosticsAsync(bool includeExternalHrms, CancellationToken ct = default);
 }

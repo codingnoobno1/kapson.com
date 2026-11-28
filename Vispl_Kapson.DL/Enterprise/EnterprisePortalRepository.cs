@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vispl_Kapson.Contracts.Enterprise;
+using Vispl_Kapson.Contracts.Finance;
 using Vispl_Kapson.DL.ITF;
 using Vispl_Kapson.VO.Retail;
 
@@ -145,27 +147,13 @@ public sealed class EnterprisePortalRepository(
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task ApproveProcurementGrnAsync(long id, CancellationToken ct = default)
+    public async Task<ProcurementOrderDto?> ApproveProcurementGrnAsync(long id, CancellationToken ct = default)
     {
         var po = await db.ProcurementOrders.FindAsync([id], ct);
-        if (po is null) return;
+        if (po is null) return null;
         po.Status = "GRN Posted";
         var baseAmt = po.BasicRate * po.ReceivedQty;
-        var tcs = Math.Round(baseAmt * 0.001m, 2);
-        db.FinanceVouchers.Add(new FinanceVoucherEntity
-        {
-            VoucherNumber = $"FIN-GRN-{DateTime.UtcNow:HHmmss}",
-            VoucherType = "Purchase Bill (Auto TCS)",
-            AccountHead = "1310 · Merchandise Inventory (FIFO)",
-            Counterparty = $"{po.BrandName} ({po.PoNumber})",
-            FinancialYear = "FY2026-27",
-            Currency = "INR",
-            BaseAmount = baseAmt,
-            TcsAmount = tcs,
-            TotalAmount = baseAmt + tcs,
-            Status = "Posted",
-            PostedUtc = DateTimeOffset.UtcNow
-        });
+        var bill = new BrandPurchaseBillVO(po.PoNumber, po.BrandName, po.OrderedQty, po.ReceivedQty, po.TolerancePercent, baseAmt);
         db.OutboxMessages.Add(new ErpOutboxMessageEntity
         {
             EventType = "PROC_GRN_POSTED",
@@ -173,6 +161,10 @@ public sealed class EnterprisePortalRepository(
             CreatedUtc = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync(ct);
+        return new ProcurementOrderDto(
+            po.Id, po.PoNumber, po.BrandSoNumber, po.BrandSlug, po.BrandName, po.StoreCode, po.StyleCode,
+            po.OrderedQty, po.ReceivedQty, po.TolerancePercent, po.BasicRate, po.Mrp, po.LotCode, po.Status,
+            bill.ExceedsTolerance, bill.AutoTcsAmountInr, po.CreatedUtc);
     }
 
     public async Task ExecuteReplenishmentActionAsync(long id, CancellationToken ct = default)
@@ -246,16 +238,49 @@ public sealed class EnterprisePortalRepository(
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task CreateOwnBrandBatchAsync(string brandName, string category, string manufacturerName, string skuSeries, string eanPrefix, int quantity, decimal directBillAmount, CancellationToken ct = default)
+    public async Task<string> CreateOwnBrandBatchAsync(string brandName, string category, string manufacturerName, string skuSeries, string eanPrefix, int quantity, decimal directBillAmount, CancellationToken ct = default)
     {
+        var batchCode = $"PRD-{DateTime.UtcNow:MMdd}-{Random.Shared.Next(100, 999)}";
         db.OwnBrandBatches.Add(new OwnBrandProductionBatchEntity
         {
-            BatchCode = $"PRD-{DateTime.UtcNow:MMdd}-{Random.Shared.Next(10, 99)}",
+            BatchCode = batchCode,
             BrandName = brandName, Category = category, ManufacturerName = manufacturerName,
             GeneratedSkuSeries = skuSeries, GeneratedEanPrefix = eanPrefix,
             Quantity = quantity, DirectBillAmount = directBillAmount,
             Status = "Auto EAN Generated · Direct Bill (No PO)", CreatedUtc = DateTimeOffset.UtcNow
         });
+        await db.SaveChangesAsync(ct);
+        return batchCode;
+    }
+
+    public async Task EnqueueOutboxJournalAsync(JournalBatchEnvelope envelope, CancellationToken ct = default)
+    {
+        db.OutboxMessages.Add(new ErpOutboxMessageEntity
+        {
+            EventType = RetailAccountingEventTypes.OutboxEnvelopeEventType,
+            PayloadJson = JsonSerializer.Serialize(envelope),
+            CreatedUtc = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<(long Id, string EventType, string PayloadJson)>> TakePendingOutboxAsync(int take = 25, CancellationToken ct = default)
+    {
+        var rows = await db.OutboxMessages.AsNoTracking()
+            .Where(m => m.ProcessedUtc == null)
+            .OrderBy(m => m.Id)
+            .Take(Math.Clamp(take, 1, 100))
+            .Select(m => new { m.Id, m.EventType, m.PayloadJson })
+            .ToListAsync(ct);
+
+        return rows.Select(r => (r.Id, r.EventType, r.PayloadJson)).ToList();
+    }
+
+    public async Task MarkOutboxProcessedAsync(long id, CancellationToken ct = default)
+    {
+        var msg = await db.OutboxMessages.FindAsync([id], ct);
+        if (msg is null) return;
+        msg.ProcessedUtc = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
     }
 

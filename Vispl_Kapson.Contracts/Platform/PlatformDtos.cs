@@ -59,5 +59,16 @@ public sealed record InfraDiagnosticsDto(
     int BrandStorefrontCount,
     int ActiveStoreCount,
     int EnterpriseUserCount,
-    int CustomerUserCount);
+    int CustomerUserCount,
+    int ErpOutboxPendingCount = 0,
+    int FinSysAcceptedBatches = 0,
+    decimal FinSysTotalDebits = 0m,
+    decimal FinSysTotalCredits = 0m,
+    bool FinSysIsBalanced = true,
+    int LifecycleInboxCount = 0,
+    bool HrmsReachable = false,
+    int HrmsActiveEmployees = 0,
+    int HrmsOutboxPendingCount = 0,
+    int HrmsOutboxPostedCount = 0,
+    string HrmsStatusMessage = "Local health check only");
 

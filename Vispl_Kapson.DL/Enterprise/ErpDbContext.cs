@@ -524,21 +524,42 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             await db.SaveChangesAsync(ct);
         }
 
-        if (!await db.FinSysAccountMappings.AnyAsync(m => m.TenantKey == "kapson", ct))
+        // Additive CoA posting rules seed (HRMS Payroll/Loans + Retail Core ERP POS/Procurement/E-Com)
+        var existingCoaKeys = (await db.FinSysAccountMappings.AsNoTracking()
+            .Where(m => m.TenantKey == "kapson")
+            .Select(m => m.NaturalAccountKey)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var requiredCoaRules = new FinSysAccountMappingEntity[]
         {
-            db.FinSysAccountMappings.AddRange(
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_BASIC", GlAccountCode = "5101", GlAccountName = "Salaries & Wages — Basic", AccountCategory = "Expense", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_HRA", GlAccountCode = "5102", GlAccountName = "House Rent Allowance (HRA)", AccountCategory = "Expense", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_ALLOWANCES", GlAccountCode = "5103", GlAccountName = "Retail Staff Allowances & Conveyance", AccountCategory = "Expense", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_PF_PAYABLE", GlAccountCode = "2110", GlAccountName = "Statutory Payable — Provident Fund (EPF)", AccountCategory = "Liability", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_ESI_PAYABLE", GlAccountCode = "2111", GlAccountName = "Statutory Payable — ESI", AccountCategory = "Liability", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_TDS_SALARY", GlAccountCode = "2112", GlAccountName = "Statutory Payable — TDS on Salaries (Sec 192)", AccountCategory = "Liability", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_OTHER_DEDUCTIONS", GlAccountCode = "2119", GlAccountName = "Payroll Deductions Clearing", AccountCategory = "Liability", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_SALARY_NET", GlAccountCode = "2101", GlAccountName = "Net Salaries Payable", AccountCategory = "Liability", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_LOAN", GlAccountCode = "1251", GlAccountName = "Employee Loans Receivable", AccountCategory = "Asset", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_ADVANCE", GlAccountCode = "1252", GlAccountName = "Employee Salary Advances", AccountCategory = "Asset", IsActive = true },
-                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "CASH_BANK_CLEARING", GlAccountCode = "1010", GlAccountName = "HDFC Corporate Salary & Disbursement Bank", AccountCategory = "Asset", IsActive = true }
-            );
+            new() { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_BASIC", GlAccountCode = "5101", GlAccountName = "Salaries & Wages — Basic", AccountCategory = "Expense", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_HRA", GlAccountCode = "5102", GlAccountName = "House Rent Allowance (HRA)", AccountCategory = "Expense", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_ALLOWANCES", GlAccountCode = "5103", GlAccountName = "Retail Staff Allowances & Conveyance", AccountCategory = "Expense", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "LIAB_PF_PAYABLE", GlAccountCode = "2110", GlAccountName = "Statutory Payable — Provident Fund (EPF)", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "LIAB_ESI_PAYABLE", GlAccountCode = "2111", GlAccountName = "Statutory Payable — ESI", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "LIAB_TDS_SALARY", GlAccountCode = "2112", GlAccountName = "Statutory Payable — TDS on Salaries (Sec 192)", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "LIAB_OTHER_DEDUCTIONS", GlAccountCode = "2119", GlAccountName = "Payroll Deductions Clearing", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "LIAB_SALARY_NET", GlAccountCode = "2101", GlAccountName = "Net Salaries Payable", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_LOAN", GlAccountCode = "1251", GlAccountName = "Employee Loans Receivable", AccountCategory = "Asset", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_ADVANCE", GlAccountCode = "1252", GlAccountName = "Employee Salary Advances", AccountCategory = "Asset", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "CASH_BANK_CLEARING", GlAccountCode = "1010", GlAccountName = "HDFC Corporate Salary & Disbursement Bank", AccountCategory = "Asset", IsActive = true },
+            // Retail Core ERP Accounting Streams (Phase 4)
+            new() { TenantKey = "kapson", NaturalAccountKey = "INV_MERCHANDISE_FIFO", GlAccountCode = "1310", GlAccountName = "Merchandise Inventory (FIFO)", AccountCategory = "Asset", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "TAX_TCS_01_CONTROL", GlAccountCode = "2140", GlAccountName = "TCS 0.1% Control (Sec 206C(1H))", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "AP_BRAND_VENDOR", GlAccountCode = "2010", GlAccountName = "Trade Payables — Brand & Maker", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "CASH_POS_CLEARING", GlAccountCode = "1020", GlAccountName = "Store POS Tender Clearing (Cash/Card/UPI)", AccountCategory = "Asset", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "AR_ECOM_PG_SETTLEMENT", GlAccountCode = "1120", GlAccountName = "Online PG Settlement Receivable (kapson.com)", AccountCategory = "Asset", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "REV_RETAIL_POS_SALES", GlAccountCode = "4010", GlAccountName = "Retail Counter Sales", AccountCategory = "Revenue", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "REV_ONLINE_STORE_SALES", GlAccountCode = "4020", GlAccountName = "kapson.com E-Commerce Sales", AccountCategory = "Revenue", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "TAX_OUTPUT_GST", GlAccountCode = "2130", GlAccountName = "Output GST Payable (CGST/SGST/IGST)", AccountCategory = "Liability", IsActive = true },
+            new() { TenantKey = "kapson", NaturalAccountKey = "EXP_COGS_FIFO", GlAccountCode = "5010", GlAccountName = "Cost of Goods Sold (FIFO Lot Valuation)", AccountCategory = "Expense", IsActive = true }
+        };
+
+        var missingCoaRules = requiredCoaRules.Where(r => !existingCoaKeys.Contains(r.NaturalAccountKey)).ToList();
+        if (missingCoaRules.Count > 0)
+        {
+            db.FinSysAccountMappings.AddRange(missingCoaRules);
             await db.SaveChangesAsync(ct);
         }
 

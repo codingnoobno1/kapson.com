@@ -77,9 +77,14 @@
                 }
                 else if (RequiredPortal == AccountPortal.Finance)
                 {
-                    <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
-                        @(IsDispatchingAccounting ? "Dispatching Outbox..." : "Dispatch Pending HRMS Outbox → FinSys ↻")
-                    </button>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                        <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchErpOutboxAsync">
+                            @(IsDispatchingAccounting ? "Processing..." : "Process ERP Outbox → FinSys ↻")
+                        </button>
+                        <button class="admin-button primary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
+                            @(IsDispatchingAccounting ? "Dispatching..." : "Dispatch Pending HRMS Outbox → FinSys ↻")
+                        </button>
+                    </div>
                 }
             </div>
 
@@ -232,38 +237,43 @@
                     <section class="admin-panel" style="margin-top:20px;">
                         <div class="admin-section-title">
                             <div>
-                                <span>PHASE 3 · HRMS → FINSYS RECONCILIATION</span>
-                                <h2>Ingested VISPL HRMS Payroll &amp; Loan Journals (@FinSysRecon.FinancialYear)</h2>
+                                <span>PHASE 3 &amp; 4 · UNIFIED HRMS + RETAIL ERP → FINSYS RECONCILIATION</span>
+                                <h2>Ingested Double-Entry Journals (@FinSysRecon.SourceSystem · @FinSysRecon.FinancialYear)</h2>
                             </div>
-                            <small>@(FinSysRecon.IsBalanced ? "✓ Double-Entry Balanced (DR = CR)" : "⚠ Checksum Mismatch")</small>
+                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                <button type="button" class="admin-button @(FinSysSourceFilter == null ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync(null)'>All Sources</button>
+                                <button type="button" class="admin-button @(FinSysSourceFilter == "VISPL_HRMS" ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync("VISPL_HRMS")'>VISPL HRMS</button>
+                                <button type="button" class="admin-button @(FinSysSourceFilter == "KAPSON_ERP" ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync("KAPSON_ERP")'>Kapson Retail ERP</button>
+                                <small>@(FinSysRecon.IsBalanced ? "✓ Double-Entry Balanced (DR = CR)" : "⚠ Checksum Mismatch")</small>
+                            </div>
                         </div>
 
                         <div class="infra-kpi-grid" style="margin-bottom:18px;">
-                            <div class="infra-kpi"><small>Accepted HRMS Batches</small><strong>@FinSysRecon.AcceptedBatches</strong><em class="ok">Idempotent SQL Inbox</em></div>
-                            <div class="infra-kpi"><small>Total Debits Posted</small><strong>₹@FinSysRecon.TotalDebits.ToString("N2")</strong><em class="ok">Salary / Loan Assets</em></div>
-                            <div class="infra-kpi"><small>Total Credits Posted</small><strong>₹@FinSysRecon.TotalCredits.ToString("N2")</strong><em class="ok">Payables / Bank GL</em></div>
+                            <div class="infra-kpi"><small>Accepted Journal Batches</small><strong>@FinSysRecon.AcceptedBatches</strong><em class="ok">Idempotent SQL Inbox</em></div>
+                            <div class="infra-kpi"><small>Total Debits Posted</small><strong>₹@FinSysRecon.TotalDebits.ToString("N2")</strong><em class="ok">Inventory / Salary / Clearing</em></div>
+                            <div class="infra-kpi"><small>Total Credits Posted</small><strong>₹@FinSysRecon.TotalCredits.ToString("N2")</strong><em class="ok">Revenue / Payables / GST</em></div>
                             <div class="infra-kpi"><small>Trial Balance Check</small><strong>@(FinSysRecon.IsBalanced ? "BALANCED" : "REVIEW")</strong><em class="@(FinSysRecon.IsBalanced ? "ok" : "warn")">DR − CR = ₹@((FinSysRecon.TotalDebits - FinSysRecon.TotalCredits).ToString("N2"))</em></div>
                         </div>
 
                         @if (FinSysRecon.RecentBatches.Count == 0)
                         {
-                            <p style="margin:0;color:#667085;">No HRMS payroll or loan journal batches posted yet. Approve a monthly payroll run or employee loan in VISPL HRMS, then click <strong>Dispatch Pending HRMS Outbox → FinSys</strong> above (or wait 15s for automatic outbox relay).</p>
+                            <p style="margin:0;color:#667085;">No double-entry journal batches posted for this filter yet. Post a Procurement GRN, POS counter bill, Own-Brand batch, or approve HRMS payroll/loans, then click <strong>Process ERP Outbox → FinSys</strong> or <strong>Dispatch Pending HRMS Outbox → FinSys</strong> above.</p>
                         }
                         else
                         {
                             <div class="admin-table-wrap">
                                 <table class="audit-table">
-                                    <thead><tr><th>FinSys Voucher</th><th>Event &amp; Reference</th><th>Posting Date</th><th>Debits / Credits</th><th>Mapped GL Breakdown</th></tr></thead>
+                                    <thead><tr><th>FinSys Voucher</th><th>Source · Event</th><th>Posting Date</th><th>Debits / Credits</th><th>Mapped GL Breakdown</th></tr></thead>
                                     <tbody>
                                         @foreach (var batch in FinSysRecon.RecentBatches)
                                         {
                                             <tr>
                                                 <td><code>@batch.FinSysVoucherNumber</code><br /><small>@batch.Status</small></td>
-                                                <td><strong>@batch.EventType</strong><br /><small>@batch.SourceReferenceNo</small></td>
+                                                <td><strong>@batch.SourceSystem · @batch.EventType</strong><br /><small>@batch.SourceReferenceNo</small></td>
                                                 <td>@batch.PostingDate.ToString("dd MMM yyyy")</td>
                                                 <td><strong>₹@batch.TotalDebit.ToString("N2")</strong><br /><small>@batch.LineCount GL lines</small></td>
                                                 <td>
-                                                    @foreach (var ln in batch.Lines.Take(4))
+                                                    @foreach (var ln in batch.Lines.Take(5))
                                                     {
                                                         <div style="font-size:12px;">
                                                             <code>@ln.Direction</code> @ln.GlAccountCode (@ln.GlAccountName) · ₹@ln.Amount.ToString("N2")
@@ -271,9 +281,9 @@
                                                             @if (!string.IsNullOrWhiteSpace(ln.SubLedgerPartyCode)) { <span>· [@ln.SubLedgerPartyCode]</span> }
                                                         </div>
                                                     }
-                                                    @if (batch.Lines.Count > 4)
+                                                    @if (batch.Lines.Count > 5)
                                                     {
-                                                        <small style="color:#667085;">+ @(batch.Lines.Count - 4) more line(s)</small>
+                                                        <small style="color:#667085;">+ @(batch.Lines.Count - 5) more line(s)</small>
                                                     }
                                                 </td>
                                             </tr>
@@ -519,7 +529,7 @@
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
                                 <strong>Total: ₹@PosCart.Sum(x => x.Price).ToString("N0")</strong>
-                                <button class="admin-button primary" @onclick="CompletePosBill">Issue Counter Bill</button>
+                                <button class="admin-button primary" @onclick="CompletePosBillAsync">Issue Counter Bill</button>
                             </div>
                         }
                     </section>
@@ -865,6 +875,7 @@
     private OrgMasterSyncResultDto? LastMasterSync;
     private bool IsSyncingMasters;
     private FinSysReconciliationSummaryDto? FinSysRecon;
+    private string? FinSysSourceFilter;
     private bool IsDispatchingAccounting;
     private string? ActionNotice;
     private string ActionNoticeClass = "success";
@@ -932,8 +943,30 @@
             }
             if (RequiredPortal == AccountPortal.Finance)
             {
-                FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: "VISPL_HRMS", financialYear: "FY2026-27");
+                FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
             }
+        }
+    }
+
+    private async Task ChangeFinSysSourceAsync(string? source)
+    {
+        FinSysSourceFilter = source;
+        FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+    }
+
+    private async Task DispatchErpOutboxAsync()
+    {
+        try
+        {
+            IsDispatchingAccounting = true;
+            var res = await PortalManager.DispatchErpOutboxToFinSysAsync();
+            await RefreshSnapshotAsync();
+            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+            Notify(res.Message, res.Failed == 0 ? "success" : "error");
+        }
+        finally
+        {
+            IsDispatchingAccounting = false;
         }
     }
 
@@ -944,7 +977,7 @@
             IsDispatchingAccounting = true;
             var res = await HrmsClient.DispatchAccountingOutboxAsync("kapson");
             await RefreshSnapshotAsync();
-            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: "VISPL_HRMS", financialYear: "FY2026-27");
+            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
             Notify(res.Message ?? "Dispatched pending HRMS accounting batches.", res.Succeeded ? "success" : "error");
         }
         finally
@@ -1107,11 +1140,15 @@
         PosDualMrpPrompt = null;
     }
 
-    private void CompletePosBill()
+    private async Task CompletePosBillAsync()
     {
+        if (PosCart.Count == 0) return;
         var total = PosCart.Sum(x => x.Price);
+        var count = PosCart.Count;
+        var billNo = await PortalManager.RecordPosBillSettlementAsync(AllowedStoreCodes, PosMode, total, count, DisplayName);
         PosCart.Clear();
-        Notify($"POS {PosMode} completed for ₹{total:N0} (FIFO stock updated).");
+        await RefreshSnapshotAsync();
+        Notify($"POS {PosMode} bill {billNo} issued for ₹{total:N0} (FIFO stock updated & balanced FinSys journal posted).");
     }
 
     private void Notify(string message, string css = "success")

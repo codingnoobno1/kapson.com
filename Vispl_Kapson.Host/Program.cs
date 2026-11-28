@@ -71,6 +71,7 @@ var app = builder.Build();
 await app.InitializeVisplKapsonDatabasesAsync();
 
 app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -97,7 +98,11 @@ app.MapGet("/health/ready", async (IInfraDiagnosticsManager diagnostics, Cancell
         enterpriseAuthDb = d.EnterpriseAuthDbHealthy,
         customerAuthDb = d.CustomerAuthDbHealthy,
         storefrontDb = d.StorefrontDbHealthy,
-        erpDb = d.ErpDbHealthy
+        erpDb = d.ErpDbHealthy,
+        erpOutboxPending = d.ErpOutboxPendingCount,
+        finSysAcceptedBatches = d.FinSysAcceptedBatches,
+        finSysBalanced = d.FinSysIsBalanced,
+        lifecycleInboxCount = d.LifecycleInboxCount
     };
     var healthy = d.EnterpriseAuthDbHealthy && d.CustomerAuthDbHealthy && d.StorefrontDbHealthy && d.ErpDbHealthy;
     return healthy

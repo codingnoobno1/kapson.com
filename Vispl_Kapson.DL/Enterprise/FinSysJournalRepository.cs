@@ -120,6 +120,10 @@ public sealed class FinSysJournalRepository(ErpDbContext db) : IFinSysJournalRep
                     "PayrollDisbursement" => "HRMS Salary Disbursement",
                     "LoanDisbursement" => "HRMS Employee Loan/Advance",
                     "LoanRecovery" => "HRMS Loan Recovery",
+                    "PurchaseBill" => "ERP Purchase Bill (Auto 0.1% TCS)",
+                    "OwnBrandDirectBill" => "ERP Own-Brand Direct Bill (AU-05)",
+                    "PosSettlement" => "POS Counter Bill + FIFO COGS",
+                    "OnlineOrderSettlement" => "kapson.com Online Order Settlement",
                     _ => $"{envelope.SourceSystem} Journal ({envelope.EventType})"
                 };
 
