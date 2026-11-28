@@ -124,7 +124,11 @@ public sealed class EnterpriseOidcService(
         id_token_signing_alg_values_supported = new[] { SecurityAlgorithms.RsaSha256 },
         token_endpoint_auth_methods_supported = new[] { "client_secret_post", "client_secret_basic" },
         code_challenge_methods_supported = new[] { "S256" },
-        scopes_supported = new[] { "openid", "profile", "email", "enterprise", "hr", "hrms.identity.revoke", "hrms.admin.read" },
+        scopes_supported = new[]
+        {
+            "openid", "profile", "email", "enterprise", "hr",
+            "hrms.identity.revoke", "hrms.admin.read", "hrms.masters.sync", "hrms.lifecycle.write"
+        },
         claims_supported = new[]
         {
             "sub", "preferred_username", "name", "email", "auth_zone",
@@ -381,8 +385,22 @@ public sealed class EnterpriseOidcService(
             return Task.FromResult(new OidcTokenExchangeResult(false, null, null, 0, null, "unauthorized_client", "client_credentials grant not enabled."));
         }
 
-        var grantedScope = NormalizeAllowedScopes(requestedScope, client.AllowedScopes);
-        var scopes = SplitScopes(grantedScope);
+        var requestedScopes = SplitScopes(requestedScope);
+        List<string> scopes;
+        if (requestedScopes.Count == 0)
+        {
+            scopes = client.AllowedScopes.ToList();
+        }
+        else
+        {
+            scopes = requestedScopes.Where(s => client.AllowedScopes.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (scopes.Count == 0)
+            {
+                return Task.FromResult(new OidcTokenExchangeResult(false, null, null, 0, null, "invalid_scope", "Requested scope is not permitted for this client."));
+            }
+        }
+
+        var grantedScope = string.Join(' ', scopes);
         var token = MintInternalServiceToken(
             issuer,
             string.IsNullOrWhiteSpace(client.Audience) ? "vispl.hr.api" : client.Audience,

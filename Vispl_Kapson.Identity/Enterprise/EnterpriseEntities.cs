@@ -164,3 +164,19 @@ public sealed class EnterpriseOidcAuthCodeEntity
     public bool IsUsable(DateTimeOffset now) => ConsumedUtc is null && ExpiresUtc > now;
 }
 
+/// <summary>
+/// Idempotent SQL inbox deduplicating inbound HRMS workforce lifecycle events
+/// (hrms.employee.hired.v1, hrms.employee.transferred.v1, hrms.employee.terminated.v1).
+/// </summary>
+public sealed class EnterpriseLifecycleInboxEntity
+{
+    public long Id { get; set; }
+    public string TenantKey { get; set; } = string.Empty;
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
+    public string EmployeeNumber { get; set; } = string.Empty;
+    public string? AccountUserName { get; set; }
+    public string ActionTaken { get; set; } = string.Empty;
+    public DateTimeOffset ProcessedUtc { get; set; }
+}
+

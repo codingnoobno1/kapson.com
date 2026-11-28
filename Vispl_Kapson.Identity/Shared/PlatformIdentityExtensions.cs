@@ -99,6 +99,7 @@ public static class PlatformIdentityExtensions
         services.AddSingleton<CustomerSigningKeyProvider>();
         services.AddSingleton<EnterpriseOidcKeyProvider>();
         services.AddScoped<IEnterpriseOidcService, EnterpriseOidcService>();
+        services.AddScoped<IEnterpriseLifecycleService, EnterpriseLifecycleService>();
         services.AddHttpClient<IHrmsIntegrationClient, HrmsIntegrationClient>();
         services.AddCascadingAuthenticationState();
 
@@ -717,6 +718,61 @@ public static class PlatformIdentityExtensions
 
             return Results.Redirect($"{routingOpts.Value.ManagementBasePath.TrimEnd('/')}/login");
         }).AllowAnonymous();
+
+        // 7. Inbound Workforce Lifecycle Inbox (HRMS -> Kapson Enterprise Identity via RS256 M2M Bearer JWT)
+        endpoints.MapPost("/api/internal/v1/identity/lifecycle", async (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc,
+            IEnterpriseLifecycleService lifecycle,
+            CancellationToken ct) =>
+        {
+            var header = httpContext.Request.Headers.Authorization.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(header) || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { error = "missing_bearer_token" }, statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            var token = header["Bearer ".Length..].Trim();
+            var principal = oidc.ValidateBearerAccessToken(token, oidc.ResolveIssuer(httpContext.Request));
+            if (principal is null || !principal.HasClaim("auth_zone", "enterprise_service"))
+            {
+                return Results.Json(new { error = "invalid_service_token" }, statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            var scopes = principal.FindAll("scp").Select(c => c.Value)
+                .Concat((principal.FindFirst("scope")?.Value ?? string.Empty)
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+            if (!scopes.Contains("hrms.lifecycle.write", StringComparer.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { error = "insufficient_scope", required = "hrms.lifecycle.write" }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            HrmsLifecycleEventRequest? request;
+            try
+            {
+                request = await httpContext.Request.ReadFromJsonAsync<HrmsLifecycleEventRequest>(ct);
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                return Results.BadRequest(new { error = "invalid_json", error_description = ex.Message });
+            }
+
+            if (request is null)
+            {
+                return Results.BadRequest(new { error = "invalid_request", error_description = "Lifecycle event payload is required." });
+            }
+
+            try
+            {
+                var result = await lifecycle.ProcessEventAsync(request, ct);
+                return Results.Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = "invalid_request", error_description = ex.Message });
+            }
+        }).AllowAnonymous().DisableAntiforgery();
     }
 
     private static string AppendQueryError(string redirectUri, string error, string? description, string? state)

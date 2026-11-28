@@ -67,7 +67,12 @@
                 </div>
                 @if (RequiredPortal == AccountPortal.Hr)
                 {
-                    <a class="admin-button primary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                        <button class="admin-button secondary" type="button" disabled="@IsSyncingMasters" @onclick="SyncOrgMastersToHrmsAsync">
+                            @(IsSyncingMasters ? "Syncing Masters..." : "Sync Stores, Company & Cost Centres → HRMS ↻")
+                        </button>
+                        <a class="admin-button primary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
+                    </div>
                 }
             </div>
 
@@ -723,6 +728,29 @@
                             <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/recruitment")" target="_blank" rel="noopener">Open Recruitment ATS (SSO) ↗</a>
                         </div>
                     </div>
+
+                    <section class="admin-panel" style="margin-top:20px;">
+                        <div class="admin-section-title">
+                            <div>
+                                <span>PHASE 2 · GOVERNED SYNC</span>
+                                <h2>Org Masters Synced in VISPL HRMS (@SyncedLocations.Count Active Locations)</h2>
+                            </div>
+                            <small>@(LastMasterSync is { Succeeded: true } ? $"Last synced {LastMasterSync.SyncedUtc.ToLocalTime():HH:mm:ss} · {LastMasterSync.LocationsUpserted} stores" : "RS256 M2M · hrms.masters.sync")</small>
+                        </div>
+                        @if (SyncedLocations.Count == 0)
+                        {
+                            <p style="margin:0;color:#667085;">No synced store locations loaded yet. Click <strong>Sync Stores, Company &amp; Cost Centres → HRMS</strong> above to push Kapson legal entity, physical store codes, and cost centres into VISPL HRMS.</p>
+                        }
+                        else
+                        {
+                            <div class="product-sizes">
+                                @foreach (var loc in SyncedLocations)
+                                {
+                                    <span title="@(loc.Description ?? loc.Name)"><code>@loc.Code</code> · @loc.Name</span>
+                                }
+                            </div>
+                        }
+                    </section>
                 }
                 else
                 {
@@ -768,6 +796,9 @@
     private List<string> Permissions = [];
     private PortalWorkspaceSnapshotDto? Snapshot;
     private HrmsExecutiveSummaryDto? HrmsSummary;
+    private IReadOnlyList<SyncedLocationOptionDto> SyncedLocations = [];
+    private OrgMasterSyncResultDto? LastMasterSync;
+    private bool IsSyncingMasters;
     private string? ActionNotice;
     private string ActionNoticeClass = "success";
 
@@ -830,7 +861,58 @@
             if (RequiredPortal == AccountPortal.Hr)
             {
                 HrmsSummary = await HrmsClient.GetExecutiveSummaryAsync("kapson");
+                SyncedLocations = await HrmsClient.GetSyncedLocationsAsync("kapson");
             }
+        }
+    }
+
+    private async Task SyncOrgMastersToHrmsAsync()
+    {
+        try
+        {
+            IsSyncingMasters = true;
+            var stores = await StorefrontManager.GetStoresAsync(activeOnly: false);
+            var companies = new List<OrgMasterSyncItemDto>
+            {
+                new("KAPSON-RETAIL", "Kapsons Retail Pvt. Ltd.", null, "Primary retail operating entity governed by Kapson ERP.", true, 10)
+            };
+            var locations = stores
+                .OrderBy(s => s.StoreCode, StringComparer.OrdinalIgnoreCase)
+                .Select((s, idx) => new OrgMasterSyncItemDto(
+                    Code: s.StoreCode.Trim().ToUpperInvariant(),
+                    Name: s.Name.Trim(),
+                    ParentCode: "KAPSON-RETAIL",
+                    Description: $"{s.City}, {s.State} ({s.Pincode}) · {s.StoreGroup}",
+                    IsActive: s.IsActive,
+                    SortOrder: 100 + idx))
+                .ToList();
+            var costCentres = stores
+                .OrderBy(s => s.StoreCode, StringComparer.OrdinalIgnoreCase)
+                .Select((s, idx) => new OrgMasterSyncItemDto(
+                    Code: $"CC-{s.StoreCode.Trim().ToUpperInvariant()}",
+                    Name: $"{s.Name.Trim()} Cost Centre",
+                    ParentCode: s.StoreCode.Trim().ToUpperInvariant(),
+                    Description: $"Retail store cost centre for {s.City}",
+                    IsActive: s.IsActive,
+                    SortOrder: 100 + idx))
+                .ToList();
+
+            var result = await HrmsClient.SyncOrgMastersAsync(new OrgMasterSyncRequest("kapson", companies, locations, costCentres));
+            LastMasterSync = result;
+            if (result.Succeeded)
+            {
+                SyncedLocations = await HrmsClient.GetSyncedLocationsAsync("kapson");
+                HrmsSummary = await HrmsClient.GetExecutiveSummaryAsync("kapson");
+                Notify(result.Message ?? "Synced stores, company, and cost centres to VISPL HRMS.");
+            }
+            else
+            {
+                Notify(result.Message ?? "VISPL HRMS master sync could not complete.", "error");
+            }
+        }
+        finally
+        {
+            IsSyncingMasters = false;
         }
     }
 

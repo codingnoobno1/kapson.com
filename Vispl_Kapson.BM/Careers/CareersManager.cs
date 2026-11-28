@@ -42,6 +42,7 @@ public sealed class CareersManager(
         }
 
         var cacheKey = $"careers:openings:{tenant}";
+        var staleKey = $"careers:openings:stale:{tenant}";
         var cached = await appCache.GetAsync<List<PublicCareerOpeningSummaryDto>>(cacheKey, ct);
         if (cached is not null)
         {
@@ -59,6 +60,7 @@ public sealed class CareersManager(
             var materialized = live.ToList();
             var ttl = TimeSpan.FromMinutes(Math.Clamp(cfg.CacheMinutes, 1, 30));
             await appCache.SetAsync(cacheKey, materialized, ttl, ct);
+            await appCache.SetAsync(staleKey, materialized, TimeSpan.FromMinutes(30), ct);
 
             return new CareersFeedResultDto(
                 Openings: materialized,
@@ -69,7 +71,18 @@ public sealed class CareersManager(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            logger.LogWarning(ex, "Live HRMS careers feed unavailable at '{BaseUrl}'; degrading cleanly to KapsonStoreDb fallback.", cfg.HrmsBaseUrl);
+            logger.LogWarning(ex, "Live HRMS careers feed unavailable at '{BaseUrl}'; checking stale cache before KapsonStoreDb fallback.", cfg.HrmsBaseUrl);
+            var stale = await appCache.GetAsync<List<PublicCareerOpeningSummaryDto>>(staleKey, ct);
+            if (stale is { Count: > 0 })
+            {
+                return new CareersFeedResultDto(
+                    Openings: stale,
+                    IsLiveHrms: false,
+                    SourceLabel: "Recent HRMS Snapshot",
+                    StatusNotice: "Live recruitment service is momentarily reconnecting — showing recently synced Kapson openings.",
+                    OnboardingTrackingUrl: trackingUrl);
+            }
+
             var fallback = await GetFallbackOpeningsAsync(tenant, ct);
             return new CareersFeedResultDto(
                 Openings: fallback,
@@ -88,6 +101,7 @@ public sealed class CareersManager(
         var tenant = NormalizeTenant(cfg.TenantKey);
         var cleanSlug = slug.Trim().ToLowerInvariant();
         var cacheKey = $"careers:detail:{tenant}:{cleanSlug}";
+        var staleKey = $"careers:detail:stale:{tenant}:{cleanSlug}";
 
         if (cfg.UseLiveHrmsApi)
         {
@@ -103,13 +117,19 @@ public sealed class CareersManager(
                 if (detail is not null)
                 {
                     await appCache.SetAsync(cacheKey, detail, TimeSpan.FromMinutes(Math.Clamp(cfg.CacheMinutes, 1, 15)), ct);
+                    await appCache.SetAsync(staleKey, detail, TimeSpan.FromMinutes(30), ct);
                     return detail;
                 }
                 return null;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
             {
-                logger.LogWarning(ex, "Live HRMS opening detail unavailable for '{Slug}'; checking fallback cache.", cleanSlug);
+                logger.LogWarning(ex, "Live HRMS opening detail unavailable for '{Slug}'; checking stale cache.", cleanSlug);
+                var staleDetail = await appCache.GetAsync<PublicCareerOpeningDetailDto>(staleKey, ct);
+                if (staleDetail is not null)
+                {
+                    return staleDetail with { IsLiveHrms = false };
+                }
             }
         }
 

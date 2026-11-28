@@ -17,6 +17,7 @@ public sealed class EnterpriseIdentityDbContext(DbContextOptions<EnterpriseIdent
     public DbSet<TenantChannelPolicyEntity> TenantChannelPolicies => Set<TenantChannelPolicyEntity>();
     public DbSet<RegisteredDeviceEntity> RegisteredDevices => Set<RegisteredDeviceEntity>();
     public DbSet<EnterpriseOidcAuthCodeEntity> OidcAuthorizationCodes => Set<EnterpriseOidcAuthCodeEntity>();
+    public DbSet<EnterpriseLifecycleInboxEntity> LifecycleInbox => Set<EnterpriseLifecycleInboxEntity>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -132,6 +133,20 @@ public sealed class EnterpriseIdentityDbContext(DbContextOptions<EnterpriseIdent
             entity.Property(x => x.Nonce).HasMaxLength(200);
             entity.Property(x => x.CodeChallenge).HasMaxLength(200);
             entity.Property(x => x.CodeChallengeMethod).HasMaxLength(20);
+        });
+
+        builder.Entity<EnterpriseLifecycleInboxEntity>(entity =>
+        {
+            entity.ToTable("LifecycleInbox", "identity");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.TenantKey, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => x.ProcessedUtc);
+            entity.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.EventType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.EmployeeNumber).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.AccountUserName).HasMaxLength(80);
+            entity.Property(x => x.ActionTaken).HasMaxLength(200).IsRequired();
         });
     }
 }

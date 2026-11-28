@@ -71,6 +71,21 @@ public sealed class EnterpriseIdentityInitializer(
                     CREATE UNIQUE INDEX [IX_OidcAuthorizationCodes_CodeHash] ON [identity].[OidcAuthorizationCodes] ([CodeHash]);
                     CREATE INDEX [IX_OidcAuthorizationCodes_ExpiresUtc] ON [identity].[OidcAuthorizationCodes] ([ExpiresUtc]);
                 END;
+                IF OBJECT_ID('identity.LifecycleInbox', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE [identity].[LifecycleInbox] (
+                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_LifecycleInbox] PRIMARY KEY,
+                        [TenantKey] nvarchar(80) NOT NULL,
+                        [IdempotencyKey] nvarchar(160) NOT NULL,
+                        [EventType] nvarchar(80) NOT NULL,
+                        [EmployeeNumber] nvarchar(60) NOT NULL,
+                        [AccountUserName] nvarchar(80) NULL,
+                        [ActionTaken] nvarchar(200) NOT NULL,
+                        [ProcessedUtc] datetimeoffset NOT NULL
+                    );
+                    CREATE UNIQUE INDEX [IX_LifecycleInbox_TenantKey_IdempotencyKey] ON [identity].[LifecycleInbox] ([TenantKey], [IdempotencyKey]);
+                    CREATE INDEX [IX_LifecycleInbox_ProcessedUtc] ON [identity].[LifecycleInbox] ([ProcessedUtc]);
+                END;
                 """;
             await dbContext.Database.ExecuteSqlRawAsync(upgradeSql, ct);
         }

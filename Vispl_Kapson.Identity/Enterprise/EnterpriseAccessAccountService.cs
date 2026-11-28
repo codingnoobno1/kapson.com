@@ -311,12 +311,23 @@ public sealed class EnterpriseAccessAccountService(
 
         await dbContext.SaveChangesAsync(ct);
 
-        if (wasHrEnabled && !entity.HrPortalEnabled && hrmsIntegration is not null)
+        if (hrmsIntegration is not null)
         {
-            await hrmsIntegration.NotifyTenantHrPortalDisabledAsync(
-                entity.TenantKey,
-                "Tenant HR portal disabled in Kapson Platform Control Plane",
+            await hrmsIntegration.SyncTenantPolicyAsync(
+                new TenantPolicySyncRequest(
+                    TenantKey: entity.TenantKey,
+                    DisplayName: entity.DisplayName,
+                    IsActive: entity.IsActive,
+                    HrPortalEnabled: entity.HrPortalEnabled),
                 ct);
+
+            if (wasHrEnabled && !entity.HrPortalEnabled)
+            {
+                await hrmsIntegration.NotifyTenantHrPortalDisabledAsync(
+                    entity.TenantKey,
+                    "Tenant HR portal disabled in Kapson Platform Control Plane",
+                    ct);
+            }
         }
 
         return ToPolicyDto(entity);

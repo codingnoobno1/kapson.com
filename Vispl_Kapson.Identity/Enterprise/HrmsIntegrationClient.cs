@@ -13,6 +13,9 @@ public interface IHrmsIntegrationClient
     Task NotifyUserRevokedAsync(string tenantKey, string? userName, string? employeeNumber, string reason, CancellationToken ct = default);
     Task NotifyTenantHrPortalDisabledAsync(string tenantKey, string reason, CancellationToken ct = default);
     Task<HrmsExecutiveSummaryDto> GetExecutiveSummaryAsync(string tenantKey = "kapson", CancellationToken ct = default);
+    Task<OrgMasterSyncResultDto> SyncOrgMastersAsync(OrgMasterSyncRequest request, CancellationToken ct = default);
+    Task<bool> SyncTenantPolicyAsync(TenantPolicySyncRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<SyncedLocationOptionDto>> GetSyncedLocationsAsync(string tenantKey = "kapson", CancellationToken ct = default);
 }
 
 /// <summary>
@@ -27,6 +30,8 @@ public sealed class HrmsIntegrationClient(
     IConfiguration configuration,
     ILogger<HrmsIntegrationClient> logger) : IHrmsIntegrationClient
 {
+    private static readonly TimeSpan HrmsTimeout = TimeSpan.FromSeconds(15);
+
     public Task NotifyUserRevokedAsync(
         string tenantKey,
         string? userName,
@@ -70,7 +75,7 @@ public sealed class HrmsIntegrationClient(
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            timeoutCts.CancelAfter(HrmsTimeout);
 
             using var response = await httpClient.SendAsync(request, timeoutCts.Token);
             if (!response.IsSuccessStatusCode)
@@ -86,6 +91,136 @@ public sealed class HrmsIntegrationClient(
         {
             logger.LogWarning(ex, "Could not fetch live HRMS executive summary from '{BaseUrl}'.", baseUrl);
             return OfflineSummary(cleanTenant, "VISPL HRMS telemetry is temporarily unreachable; SSO launch remains available.");
+        }
+    }
+
+    public async Task<OrgMasterSyncResultDto> SyncOrgMastersAsync(OrgMasterSyncRequest request, CancellationToken ct = default)
+    {
+        var cleanTenant = string.IsNullOrWhiteSpace(request.TenantKey) ? "kapson" : request.TenantKey.Trim().ToLowerInvariant();
+        var baseUrl = ResolveHrmsBaseUrl();
+        if (!oidcOptions.Value.Enabled || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return new OrgMasterSyncResultDto(cleanTenant, 0, 0, 0, 0, DateTimeOffset.UtcNow, Succeeded: false,
+                Message: "HRMS federation is not configured in this environment.");
+        }
+
+        try
+        {
+            var issuer = oidcService.ResolveConfiguredIssuer(routingOptions.Value.StorefrontBaseUrl);
+            var token = oidcService.MintInternalServiceToken(issuer, "vispl.hr.api", "hrms.masters.sync");
+            var uri = $"{baseUrl.TrimEnd('/')}/api/internal/v1/kapmanage/masters/sync";
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = JsonContent.Create(request with { TenantKey = cleanTenant })
+            };
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(HrmsTimeout);
+
+            using var response = await httpClient.SendAsync(httpReq, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("HRMS org master sync returned HTTP {StatusCode}.", (int)response.StatusCode);
+                return new OrgMasterSyncResultDto(cleanTenant, 0, 0, 0, 0, DateTimeOffset.UtcNow, Succeeded: false,
+                    Message: $"VISPL HRMS master sync returned HTTP {(int)response.StatusCode}.");
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<OrgMasterSyncResultDto>(cancellationToken: timeoutCts.Token);
+            if (dto is null)
+            {
+                return new OrgMasterSyncResultDto(cleanTenant, 0, 0, 0, 0, DateTimeOffset.UtcNow, Succeeded: false,
+                    Message: "Empty response from VISPL HRMS master sync.");
+            }
+
+            return dto with
+            {
+                Succeeded = true,
+                Message = $"Synced {dto.CompaniesUpserted} company, {dto.LocationsUpserted} stores, and {dto.CostCentresUpserted} cost centres to VISPL HRMS."
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not sync org masters to VISPL HRMS at '{BaseUrl}'.", baseUrl);
+            return new OrgMasterSyncResultDto(cleanTenant, 0, 0, 0, 0, DateTimeOffset.UtcNow, Succeeded: false,
+                Message: "VISPL HRMS master sync could not reach HRMS (stores saved locally in KapsonStoreDb).");
+        }
+    }
+
+    public async Task<bool> SyncTenantPolicyAsync(TenantPolicySyncRequest request, CancellationToken ct = default)
+    {
+        var baseUrl = ResolveHrmsBaseUrl();
+        if (!oidcOptions.Value.Enabled || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return false;
+        }
+
+        try
+        {
+            var issuer = oidcService.ResolveConfiguredIssuer(routingOptions.Value.StorefrontBaseUrl);
+            var token = oidcService.MintInternalServiceToken(issuer, "vispl.hr.api", "hrms.masters.sync");
+            var uri = $"{baseUrl.TrimEnd('/')}/api/internal/v1/kapmanage/tenant-policy/sync";
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = JsonContent.Create(request)
+            };
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(HrmsTimeout);
+
+            using var response = await httpClient.SendAsync(httpReq, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("HRMS tenant policy sync returned HTTP {StatusCode} for tenant '{TenantKey}'.",
+                    (int)response.StatusCode, request.TenantKey);
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not sync tenant policy for '{TenantKey}' to VISPL HRMS.", request.TenantKey);
+            return false;
+        }
+    }
+
+    public async Task<IReadOnlyList<SyncedLocationOptionDto>> GetSyncedLocationsAsync(string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
+        var baseUrl = ResolveHrmsBaseUrl();
+        if (!oidcOptions.Value.Enabled || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return [];
+        }
+
+        try
+        {
+            var issuer = oidcService.ResolveConfiguredIssuer(routingOptions.Value.StorefrontBaseUrl);
+            var token = oidcService.MintInternalServiceToken(issuer, "vispl.hr.api", "hrms.admin.read");
+            var uri = $"{baseUrl.TrimEnd('/')}/api/internal/v1/kapmanage/masters/locations?tenant={Uri.EscapeDataString(cleanTenant)}";
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Get, uri);
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(HrmsTimeout);
+
+            using var response = await httpClient.SendAsync(httpReq, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            return await response.Content.ReadFromJsonAsync<List<SyncedLocationOptionDto>>(cancellationToken: timeoutCts.Token) ?? [];
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not fetch synced HRMS locations from '{BaseUrl}'.", baseUrl);
+            return [];
         }
     }
 
@@ -110,7 +245,7 @@ public sealed class HrmsIntegrationClient(
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            timeoutCts.CancelAfter(HrmsTimeout);
 
             using var response = await httpClient.SendAsync(request, timeoutCts.Token);
             if (!response.IsSuccessStatusCode)

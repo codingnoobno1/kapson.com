@@ -2,6 +2,7 @@
 @page "/admin/stores"
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
 @inject IStorefrontManager StorefrontService
+@inject IHrmsIntegrationClient HrmsClient
 
 <PageTitle>Nearby Stores &amp; Dark Stores | Kapson Admin</PageTitle>
 
@@ -99,8 +100,39 @@
             var saved = await StorefrontService.SaveStoreAsync(Editor);
             await RefreshAsync();
             SelectStore(saved);
+
+            var syncRequest = new OrgMasterSyncRequest(
+                TenantKey: "kapson",
+                Companies:
+                [
+                    new OrgMasterSyncItemDto("KAPSON-RETAIL", "Kapsons Retail Pvt. Ltd.", null, "Primary retail operating entity governed by Kapson ERP.", true, 10)
+                ],
+                Locations: Stores
+                    .OrderBy(s => s.StoreCode, StringComparer.OrdinalIgnoreCase)
+                    .Select((s, idx) => new OrgMasterSyncItemDto(
+                        s.StoreCode.Trim().ToUpperInvariant(),
+                        s.Name.Trim(),
+                        "KAPSON-RETAIL",
+                        $"{s.City}, {s.State} ({s.Pincode}) · {s.StoreGroup}",
+                        s.IsActive,
+                        100 + idx))
+                    .ToList(),
+                CostCentres: Stores
+                    .OrderBy(s => s.StoreCode, StringComparer.OrdinalIgnoreCase)
+                    .Select((s, idx) => new OrgMasterSyncItemDto(
+                        $"CC-{s.StoreCode.Trim().ToUpperInvariant()}",
+                        $"{s.Name.Trim()} Cost Centre",
+                        s.StoreCode.Trim().ToUpperInvariant(),
+                        $"Retail store cost centre for {s.City}",
+                        s.IsActive,
+                        100 + idx))
+                    .ToList());
+
+            var syncResult = await HrmsClient.SyncOrgMastersAsync(syncRequest);
             StatusClass = "success";
-            StatusMessage = $"Store '{saved.StoreCode}' saved to KapsonStoreDb.";
+            StatusMessage = syncResult.Succeeded
+                ? $"Store '{saved.StoreCode}' saved to KapsonStoreDb and synced to VISPL HRMS ({syncResult.LocationsUpserted} stores)."
+                : $"Store '{saved.StoreCode}' saved to KapsonStoreDb. ({syncResult.Message})";
         }
         catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
         finally { IsSaving = false; }
