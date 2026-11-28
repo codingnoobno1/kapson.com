@@ -1,0 +1,356 @@
+@page "/bag"
+@implements IDisposable
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+@inject IHttpContextAccessor HttpContextAccessor
+@inject ICustomerAuthService CustomerAuth
+
+<PageTitle>Shopping Bag | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <span>Shopping Bag</span>
+            </nav>
+            <h1>Shopping Bag</h1>
+            <p>Complimentary shipping on orders above ₹4,999, or complimentary same-day Click &amp; Collect at any Kapson flagship store.</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap">
+        @if (CompletedOrder is not null)
+        {
+            <div class="ks-order-confirm">
+                <span class="ks-kicker ks-kicker-accent">Order Confirmed</span>
+                <h2 style="margin:0 0 12px;font-family:var(--ks-serif);font-size:clamp(1.75rem, 4vw, 2.3rem);font-weight:400;">Thank you, @CompletedOrder.CustomerName.</h2>
+                <p style="margin:0 0 24px;color:#3f3f42;font-size:.92rem;line-height:1.7;">
+                    Your order <strong>@CompletedOrder.OrderNumber</strong> has been confirmed.
+                    @if (CompletedOrder.FulfillmentType == "StorePickup")
+                    {
+                        <span> Your styles are being prepared for Click &amp; Collect at <strong>@CompletedOrder.PickupStoreName</strong>.</span>
+                    }
+                    else
+                    {
+                        <span> A dispatch confirmation has been sent to <strong>@CompletedOrder.CustomerEmail</strong>.</span>
+                    }
+                </p>
+
+                <div style="border-top:1px solid #e7e5e0;border-bottom:1px solid #e7e5e0;padding:18px 0;margin-bottom:24px;display:grid;gap:12px;">
+                    @foreach (var line in CompletedOrder.Items)
+                    {
+                        <div style="display:flex;justify-content:space-between;font-size:.86rem;">
+                            <span><strong>@line.BrandName</strong> — @line.ProductName (Size @line.SelectedSize × @line.Quantity)</span>
+                            <span style="font-variant-numeric:tabular-nums;">₹@((line.UnitPrice * line.Quantity).ToString("N0"))</span>
+                        </div>
+                    }
+                </div>
+
+                <div style="display:flex;justify-content:space-between;font-size:1rem;font-weight:600;margin-bottom:28px;">
+                    <span>Total Paid</span>
+                    <span>₹@CompletedOrder.TotalAmount.ToString("N0")</span>
+                </div>
+
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                    <a class="ks-btn ks-btn-dark" href="/search">Continue Shopping</a>
+                    <a class="ks-btn ks-btn-outline" href="/account">View Order History</a>
+                </div>
+            </div>
+        }
+        else if (Session.BagItems.Count == 0)
+        {
+            <div style="padding:56px 0 88px;">
+                <div class="ks-empty">
+                    <h3>Your shopping bag is empty</h3>
+                    <p>Explore our authorized international boutiques and House of Kapson private labels to add styles to your bag.</p>
+                    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+                        <a class="ks-btn ks-btn-dark" href="/search?new=true">Shop New Arrivals</a>
+                        <a class="ks-btn ks-btn-outline" href="/brands">Explore Brand Houses</a>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="ks-bag-grid">
+                <!-- Left: Bag Items -->
+                <div>
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:14px;border-bottom:1px solid #111;font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;">
+                        <span>@Session.BagCount @(Session.BagCount == 1 ? "Item" : "Items") in Bag</span>
+                        <a href="/search" style="text-decoration:underline;color:#717176;">Continue Shopping</a>
+                    </div>
+
+                    @foreach (var item in Session.BagItems)
+                    {
+                        <div class="ks-bag-row">
+                            <a class="ks-bag-thumb" href="/product/@item.SkuCode">
+                                <img src="@item.ImageUrl" alt="@item.ProductName" />
+                            </a>
+                            <div>
+                                <a class="ks-card-brand" href="/b/@item.BrandSlug">@item.BrandName</a>
+                                <h3 style="margin:4px 0 6px;font-size:1rem;font-weight:400;">
+                                    <a href="/product/@item.SkuCode">@item.ProductName</a>
+                                </h3>
+                                <div style="font-size:.8rem;color:#717176;">
+                                    Colour: @item.ColourName · Size: <strong>@item.SelectedSize</strong>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+                                    <div class="ks-qty-box">
+                                        <button type="button" @onclick="() => Session.UpdateQuantity(item.SkuCode, item.SelectedSize, -1)">−</button>
+                                        <span>@item.Quantity</span>
+                                        <button type="button" @onclick="() => Session.UpdateQuantity(item.SkuCode, item.SelectedSize, 1)">+</button>
+                                    </div>
+                                    <button type="button"
+                                            style="border:0;background:transparent;color:#717176;font-size:.74rem;text-decoration:underline;cursor:pointer;margin-top:14px;"
+                                            @onclick="() => Session.RemoveFromBag(item.SkuCode, item.SelectedSize)">
+                                        Remove
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="ks-bag-price">
+                                <div style="font-size:.98rem;font-weight:500;">₹@((item.UnitPrice * item.Quantity).ToString("N0"))</div>
+                                @if (item.Mrp > item.UnitPrice)
+                                {
+                                    <div style="font-size:.78rem;color:#9a9aa0;text-decoration:line-through;">₹@((item.Mrp * item.Quantity).ToString("N0"))</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <!-- Right: Summary & Checkout -->
+                <aside class="ks-summary-box">
+                    <h2>Order Summary</h2>
+
+                    <!-- Fulfillment Toggle -->
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:20px;">
+                        <button type="button" class="ks-btn ks-btn-sm @(FulfillmentType == "Delivery" ? "ks-btn-dark" : "ks-btn-outline")" @onclick='() => FulfillmentType = "Delivery"'>
+                            Home Delivery
+                        </button>
+                        <button type="button" class="ks-btn ks-btn-sm @(FulfillmentType == "StorePickup" ? "ks-btn-dark" : "ks-btn-outline")" @onclick='() => FulfillmentType = "StorePickup"'>
+                            Store Pickup
+                        </button>
+                    </div>
+
+                    <div class="ks-summary-line">
+                        <span>Subtotal</span>
+                        <span>₹@Subtotal.ToString("N0")</span>
+                    </div>
+                    @if (PromoDiscount > 0)
+                    {
+                        <div class="ks-summary-line" style="color:#1d6338;">
+                            <span>Promo (KAPSON10 · 10%)</span>
+                            <span>−₹@PromoDiscount.ToString("N0")</span>
+                        </div>
+                    }
+                    <div class="ks-summary-line">
+                        <span>@(FulfillmentType == "StorePickup" ? "Click & Collect" : "Shipping")</span>
+                        <span>@(ShippingFee == 0 ? "Complimentary" : $"₹{ShippingFee:N0}")</span>
+                    </div>
+                    <div class="ks-summary-total">
+                        <span>Total</span>
+                        <span>₹@GrandTotal.ToString("N0")</span>
+                    </div>
+
+                    <!-- Promo Code -->
+                    <div style="display:flex;gap:8px;margin:20px 0;">
+                        <input style="flex:1;min-height:38px;padding:6px 10px;border:1px solid #d1cec7;background:#fff;font-size:.8rem;"
+                               placeholder="Promo code (try KAPSON10)" @bind="PromoCode" />
+                        <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="ApplyPromo">Apply</button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(PromoMessage))
+                    {
+                        <p style="margin:-12px 0 16px;font-size:.76rem;color:#3f3f42;">@PromoMessage</p>
+                    }
+
+                    <!-- Checkout Form -->
+                    <div style="border-top:1px solid #e7e5e0;padding-top:18px;margin-top:8px;">
+                        <div class="ks-form-field">
+                            <label>Full Name</label>
+                            <input @bind="CustomerName" placeholder="Aarav Mehta" />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Email</label>
+                            <input type="email" @bind="CustomerEmail" placeholder="shopper@kapson.com" />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Phone</label>
+                            <input @bind="CustomerPhone" placeholder="+91 98765 00101" />
+                        </div>
+
+                        @if (FulfillmentType == "StorePickup")
+                        {
+                            <div class="ks-form-field">
+                                <label>Pickup Flagship Store</label>
+                                <select @bind="PickupStoreCode">
+                                    @foreach (var st in PickupStores)
+                                    {
+                                        <option value="@st.StoreCode">@st.Name (@st.City)</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="ks-form-field">
+                                <label>Delivery Address</label>
+                                <input @bind="ShippingAddress" placeholder="House / Street / Locality" />
+                            </div>
+                            <div class="ks-form-row-2">
+                                <div class="ks-form-field">
+                                    <label>City</label>
+                                    <input @bind="City" placeholder="Chandigarh" />
+                                </div>
+                                <div class="ks-form-field">
+                                    <label>Pincode</label>
+                                    <input @bind="Pincode" placeholder="160017" />
+                                </div>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(OrderError))
+                        {
+                            <div style="padding:10px 12px;border:1px solid #e5b8be;background:#fff4f5;color:#8b2531;font-size:.8rem;margin-bottom:14px;">
+                                @OrderError
+                            </div>
+                        }
+
+                        <button type="button" class="ks-btn ks-btn-dark ks-btn-full" disabled="@Submitting" @onclick="PlaceOrderAsync">
+                            @(Submitting ? "Confirming Order..." : $"Place Order — ₹{GrandTotal:N0}")
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "fulfillment")] public string? FulfillmentParam { get; set; }
+
+    private List<StoreLocationDto> PickupStores { get; set; } = [];
+    private string FulfillmentType { get; set; } = "Delivery";
+    private string? PickupStoreCode { get; set; }
+    private string CustomerName { get; set; } = string.Empty;
+    private string CustomerEmail { get; set; } = string.Empty;
+    private string CustomerPhone { get; set; } = string.Empty;
+    private string ShippingAddress { get; set; } = string.Empty;
+    private string City { get; set; } = "Chandigarh";
+    private string Pincode { get; set; } = "160017";
+    private string PromoCode { get; set; } = string.Empty;
+    private bool PromoApplied { get; set; }
+    private string? PromoMessage { get; set; }
+    private string? CustomerId { get; set; }
+    private string? OrderError { get; set; }
+    private bool Submitting { get; set; }
+    private StoreOrderSummaryDto? CompletedOrder { get; set; }
+
+    private decimal Subtotal => Session.BagSubtotal;
+    private decimal PromoDiscount => PromoApplied ? Math.Round(Subtotal * 0.10m, 0) : 0m;
+    private decimal ShippingFee => FulfillmentType == "StorePickup" || Subtotal >= 4999m ? 0m : 199m;
+    private decimal GrandTotal => Math.Max(0, Subtotal - PromoDiscount + ShippingFee);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnSessionChanged;
+
+        if (string.Equals(FulfillmentParam, "StorePickup", StringComparison.OrdinalIgnoreCase))
+            FulfillmentType = "StorePickup";
+
+        var stores = await StorefrontService.GetStoresAsync();
+        PickupStores = stores.Where(s => s.ClickAndCollectEnabled).ToList();
+        PickupStoreCode = Session.SelectedStore?.ClickAndCollectEnabled == true
+            ? Session.SelectedStore.StoreCode
+            : PickupStores.FirstOrDefault()?.StoreCode;
+
+        // Pre-fill signed-in customer profile if present
+        var principal = HttpContextAccessor.HttpContext?.User;
+        if (principal?.Identity?.IsAuthenticated == true &&
+            string.Equals(principal.FindFirst("auth_zone")?.Value, "customer", StringComparison.OrdinalIgnoreCase))
+        {
+            CustomerId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(CustomerId))
+            {
+                var profile = await CustomerAuth.GetProfileAsync(CustomerId);
+                if (profile is not null)
+                {
+                    CustomerName = profile.FullName;
+                    CustomerEmail = profile.Email;
+                    CustomerPhone = profile.PhoneNumber;
+                }
+            }
+        }
+    }
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private void ApplyPromo()
+    {
+        if (string.Equals(PromoCode.Trim(), "KAPSON10", StringComparison.OrdinalIgnoreCase))
+        {
+            PromoApplied = true;
+            PromoMessage = "10% privilege discount applied.";
+        }
+        else
+        {
+            PromoApplied = false;
+            PromoMessage = "Promo code not recognized. Use KAPSON10 for 10% off.";
+        }
+    }
+
+    private async Task PlaceOrderAsync()
+    {
+        OrderError = null;
+        if (string.IsNullOrWhiteSpace(CustomerName) || string.IsNullOrWhiteSpace(CustomerEmail) || string.IsNullOrWhiteSpace(CustomerPhone))
+        {
+            OrderError = "Please enter your name, email, and phone number to complete your order.";
+            return;
+        }
+        if (FulfillmentType == "Delivery" && string.IsNullOrWhiteSpace(ShippingAddress))
+        {
+            OrderError = "Please enter a delivery address or switch to Store Pickup.";
+            return;
+        }
+
+        Submitting = true;
+        try
+        {
+            var (order, error) = await StorefrontService.CreateOrderAsync(new CreateStoreOrderRequest
+            {
+                CustomerId = CustomerId,
+                CustomerName = CustomerName,
+                CustomerEmail = CustomerEmail,
+                CustomerPhone = CustomerPhone,
+                FulfillmentType = FulfillmentType,
+                PickupStoreCode = FulfillmentType == "StorePickup" ? PickupStoreCode : null,
+                ShippingAddress = ShippingAddress,
+                City = City,
+                Pincode = Pincode,
+                PromoCode = PromoApplied ? "KAPSON10" : null,
+                Items = Session.BagItems.ToList()
+            });
+
+            if (order is null)
+            {
+                OrderError = error ?? "Unable to place order. Please try again.";
+                return;
+            }
+
+            CompletedOrder = order;
+            Session.ClearBag();
+        }
+        finally
+        {
+            Submitting = false;
+        }
+    }
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+}
+

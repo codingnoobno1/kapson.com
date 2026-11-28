@@ -1,0 +1,51 @@
+<footer class="ks-footer">
+    <div class="ks-wrap">
+        <div class="ks-footer-grid">
+            <div>
+                <div class="ks-footer-brand">KAPSON</div>
+                <p>North India's premier multi-brand fashion house since 1989 — bringing together authorized international partner boutiques and Kapson's signature private labels online and in-store.</p>
+            </div>
+
+            <div class="ks-footer-col">
+                <h4>Shop</h4>
+                <a href="/search?new=true">New Arrivals</a>
+                <a href="/search?dept=Men">Menswear</a>
+                <a href="/search?dept=Women">Womenswear</a>
+                <a href="/search?dept=Kids">Junior &amp; Kids</a>
+                <a href="/search?category=Footwear">Footwear</a>
+                <a href="/search">Full Catalog Search</a>
+            </div>
+
+            <div class="ks-footer-col">
+                <h4>Brand Houses</h4>
+                <a href="/brands">All Brand Houses</a>
+                <a href="/b/tommy-hilfiger">Tommy Hilfiger</a>
+                <a href="/b/calvin-klein">Calvin Klein</a>
+                <a href="/b/levis">Levi's</a>
+                <a href="/b/puma">Puma</a>
+                <a href="/b/kap-men">Kap Men</a>
+                <a href="/b/kap-women">Kap Women</a>
+                <a href="/b/kapkids">KapKids</a>
+            </div>
+
+            <div class="ks-footer-col">
+                <h4>Client Services</h4>
+                <a href="/stores">Find a Store</a>
+                <a href="/bag">Shopping Bag</a>
+                <a href="/account">My Account &amp; Orders</a>
+                <a href="/careers">Careers at Kapson</a>
+                <a href="/kapmanage">Corporate &amp; Staff Portal</a>
+            </div>
+        </div>
+
+        <div class="ks-footer-bottom">
+            <span>© @DateTime.UtcNow.Year Kapsons Retail Pvt. Ltd. All rights reserved.</span>
+            <span>Chandigarh · Mohali · Ludhiana · Jalandhar · New Delhi</span>
+        </div>
+    </div>
+</footer>
+
+@code {
+    [Parameter] public BrandStorefrontDto? ActiveBrand { get; set; }
+}
+

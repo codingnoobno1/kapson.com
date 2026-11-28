@@ -1,0 +1,142 @@
+@page "/stores"
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+@inject NavigationManager Nav
+
+<PageTitle>Flagship &amp; Express Stores | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveSection="stores" />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <span>Stores</span>
+            </nav>
+            <h1>Flagship &amp; Express Stores</h1>
+            <p>Select your nearest Kapson store to view live in-store brand availability, reserve styles for 2-hour Click &amp; Collect, or access same-day KAPSONS NOW dispatch.</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap" style="padding-top:32px;">
+        <div class="ks-plp-toolbar" style="margin-bottom:0;">
+            <div class="ks-tabs" style="margin-bottom:0;">
+                <button type="button" class="ks-tab @(SelectedCity is null ? "active" : null)" @onclick="() => SelectedCity = null">
+                    All Cities (@AllStores.Count)
+                </button>
+                @foreach (var city in Cities)
+                {
+                    var c = city;
+                    <button type="button" class="ks-tab @(SelectedCity == c ? "active" : null)" @onclick="() => SelectedCity = c">
+                        @c
+                    </button>
+                }
+            </div>
+
+            <div class="ks-stores-search-wrap">
+                <input class="ks-stores-search"
+                       placeholder="Search pincode or address..."
+                       @bind="SearchTerm" @bind:event="oninput" />
+            </div>
+        </div>
+
+        <div class="ks-stores-grid">
+            @foreach (var store in VisibleStores)
+            {
+                var isSelected = Session.SelectedStore?.StoreCode == store.StoreCode;
+                var stockedSlugs = store.StockedBrandSlugs
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(s => !string.Equals(s, "kapson", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                <article class="ks-store-card @(isSelected ? "selected" : null)">
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">
+                        <span class="ks-kicker" style="margin:0;">@store.City · @store.State</span>
+                        @if (isSelected)
+                        {
+                            <span style="font-size:.67rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#1d6338;">Selected Store</span>
+                        }
+                    </div>
+
+                    <h3>@store.Name</h3>
+                    <p style="margin:0;font-size:.86rem;color:#555;line-height:1.6;">
+                        @store.Address, @store.City — @store.Pincode
+                    </p>
+                    <div style="font-size:.8rem;color:#3f3f42;display:grid;gap:4px;">
+                        <span><strong>Hours:</strong> @store.OpeningHours</span>
+                        <span><strong>Telephone:</strong> @store.Phone</span>
+                    </div>
+
+                    <div class="ks-store-services">
+                        @if (store.ClickAndCollectEnabled)
+                        {
+                            <span class="ks-service-tag">Click &amp; Collect · 2 Hrs</span>
+                        }
+                        @if (store.IsDarkStoreEnabled)
+                        {
+                            <span class="ks-service-tag">KAPSONS NOW Express</span>
+                        }
+                        <span class="ks-service-tag">In-Store Alterations</span>
+                    </div>
+
+                    <div style="padding-top:12px;border-top:1px solid #e7e5e0;">
+                        <small style="display:block;font-size:.67rem;letter-spacing:.12em;text-transform:uppercase;color:#717176;margin-bottom:8px;">Brand Houses Carried</small>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;">
+                            @foreach (var slug in stockedSlugs)
+                            {
+                                var name = BrandNames.TryGetValue(slug, out var n) ? n : slug;
+                                <a href="/b/@slug" style="border-bottom:1px solid #d1cec7;padding-bottom:1px;">@name</a>
+                            }
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:10px;margin-top:auto;padding-top:14px;">
+                        @if (isSelected)
+                        {
+                            <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="() => Session.SetSelectedStore(null)">Clear Store Selection</button>
+                            <a class="ks-btn ks-btn-sm ks-btn-dark" href="/search">Shop This Store</a>
+                        }
+                        else
+                        {
+                            <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" @onclick="() => SelectAndShop(store)">Set as My Store</button>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private IReadOnlyList<StoreLocationDto> AllStores { get; set; } = [];
+    private Dictionary<string, string> BrandNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private string? SelectedCity { get; set; }
+    private string SearchTerm { get; set; } = string.Empty;
+
+    private IEnumerable<string> Cities => AllStores.Select(s => s.City).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c);
+
+    private IEnumerable<StoreLocationDto> VisibleStores => AllStores.Where(s =>
+        (string.IsNullOrWhiteSpace(SelectedCity) || string.Equals(s.City, SelectedCity, StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrWhiteSpace(SearchTerm) ||
+         s.Name.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase) ||
+         s.Address.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase) ||
+         s.City.Contains(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase) ||
+         s.Pincode.StartsWith(SearchTerm.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        AllStores = await StorefrontService.GetStoresAsync();
+        var brands = await StorefrontService.GetPublishedBrandsAsync();
+        BrandNames = brands.ToDictionary(b => b.Slug, b => b.BrandName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void SelectAndShop(StoreLocationDto store)
+    {
+        Session.SetSelectedStore(store);
+    }
+}
+

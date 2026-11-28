@@ -1,0 +1,276 @@
+@page "/kapmanage/admin/accounts"
+@page "/admin/accounts"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+@inject IEnterpriseAccessAccountService AccountService
+@inject IEnterpriseAccessRoleService RoleService
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Enterprise Accounts | Kapson Admin</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="accounts" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">IDENTITY &amp; ACCESS · ENHANCED FROM KAPSON HRMS</span>
+                <h1>Enterprise &amp; partner accounts</h1>
+                <p>Provision portal-isolated identities across ERP/FinSys, HR, Store Ops, POS, Vendor B2B, Assets and Employee mobile — with Scope Doc §4.4 non-name username validation, org scopes and DB Mobile API access toggles.</p>
+            </div>
+            <button class="admin-button primary" type="button" @onclick="NewAccount">Create account</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
+
+        <div class="access-context-bar">
+            <label>
+                <span>Licensed client</span>
+                <select value="@SelectedTenantKey" @onchange="TenantChangedAsync">
+                    @foreach (var t in Tenants)
+                    {
+                        <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
+                    }
+                </select>
+            </label>
+            <div class="access-portal-switch" role="group" aria-label="Account portal" style="flex-wrap:wrap;">
+                @foreach (var p in PortalRegistry.ClientManageablePortals)
+                {
+                    <button type="button" class="@(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
+                }
+            </div>
+            <span class="access-context-summary"><strong>@Accounts.Count</strong> @SelectedPortal accounts</span>
+        </div>
+
+        <div class="access-management-layout">
+            <section class="admin-panel access-list-panel">
+                <div class="admin-section-title">
+                    <div><span>01</span><h2>@SelectedPortal accounts</h2></div>
+                    <a href="/kapmanage/admin/roles?tenant=@SelectedTenantKey&amp;portal=@SelectedPortal">Manage roles →</a>
+                </div>
+
+                @if (Accounts.Count == 0)
+                {
+                    <div class="access-empty">
+                        <strong>No @SelectedPortal accounts yet</strong>
+                        <span>Create an opaque non-name account code and assign roles.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="access-account-list">
+                        @foreach (var acc in Accounts)
+                        {
+                            <button type="button" class="access-account-row @(SelectedAccount?.Id == acc.Id ? "selected" : null)" @onclick="() => EditAccount(acc)">
+                                <span class="access-avatar">@Initials(acc.DisplayName)</span>
+                                <span class="access-account-copy">
+                                    <strong>@acc.DisplayName</strong>
+                                    <small>@acc.UserName · @acc.Email · Stores: @(acc.AllowedStoreCodes ?? "*") · Brands: @(acc.AllowedBrandCodes ?? "*")</small>
+                                    <span class="access-role-line">@(acc.RoleNames.Count == 0 ? "No role assigned" : string.Join(" · ", acc.RoleNames))</span>
+                                </span>
+                                <span class="access-state-stack">
+                                    <em class="@(acc.IsActive ? "active" : "inactive")">@(acc.IsActive ? "Active" : "Disabled")</em>
+                                    @if (acc.MobileAccessEnabled) { <em class="mobile">Mobile API</em> }
+                                    @if (acc.IsLocked) { <em class="locked">Locked</em> }
+                                </span>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="admin-panel access-editor-panel">
+                <div class="admin-section-title">
+                    <div><span>02</span><h2>@(SelectedAccount is null ? "Create non-name account" : "Account & scope details")</h2></div>
+                </div>
+
+                @if (SelectedAccount is null)
+                {
+                    <EditForm Model="CreateModel" OnValidSubmit="CreateAsync">
+                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                        <div class="access-form-intro">
+                            <span>@SelectedPortal portal · Scope §4.4 Enforced</span>
+                            <p>Usernames cannot contain the person's name (use codes like <code>KPS-ERP-0109</code> or <code>KPS-VND-0409</code>).</p>
+                        </div>
+                        <div class="admin-form-grid">
+                            <label>Display name<InputText @bind-Value="CreateModel.DisplayName" placeholder="e.g. Regional Buyer" /></label>
+                            <label>Opaque User ID<InputText @bind-Value="CreateModel.UserName" placeholder="KPS-ERP-0109" /></label>
+                            <label>Email<InputText @bind-Value="CreateModel.Email" type="email" /></label>
+                            <label>Employee No. (optional)<InputText @bind-Value="CreateModel.EmployeeNumber" placeholder="EMP-1042" /></label>
+                            <label>Allowed Companies<InputText @bind-Value="CreateModel.AllowedCompanyCodes" placeholder="KAPSON-RETAIL" /></label>
+                            <label>Allowed Stores (* = all)<InputText @bind-Value="CreateModel.AllowedStoreCodes" placeholder="* or STR-CHD-01" /></label>
+                            <label>Allowed Brands (* = all)<InputText @bind-Value="CreateModel.AllowedBrandCodes" placeholder="* or tommy-hilfiger,puma" /></label>
+                            <label>Allowed FY<InputText @bind-Value="CreateModel.AllowedFinancialYears" placeholder="FY2026-27" /></label>
+                            <label class="span-two">Temporary password<InputText @bind-Value="CreateModel.TemporaryPassword" type="password" placeholder="Min 10 chars, upper, lower, digit, symbol" /></label>
+                        </div>
+                        <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="CreateModel.RoleIds" />
+                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.IsActive" /><span>Account active immediately</span></label>
+                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token (DB Gate)</span></label>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Create secure account</button>
+                        </div>
+                    </EditForm>
+                }
+                else
+                {
+                    <EditForm Model="UpdateModel" OnValidSubmit="UpdateAsync">
+                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                        <div class="access-account-identity">
+                            <span class="access-avatar large">@Initials(SelectedAccount.DisplayName)</span>
+                            <div><strong>@SelectedAccount.UserName</strong><small>@SelectedAccount.Portal portal · @SelectedAccount.TenantKey</small></div>
+                        </div>
+                        <div class="admin-form-grid">
+                            <label>Display name<InputText @bind-Value="UpdateModel.DisplayName" /></label>
+                            <label>Email<InputText @bind-Value="UpdateModel.Email" type="email" /></label>
+                            <label>Allowed Companies<InputText @bind-Value="UpdateModel.AllowedCompanyCodes" /></label>
+                            <label>Allowed Stores<InputText @bind-Value="UpdateModel.AllowedStoreCodes" /></label>
+                            <label>Allowed Brands<InputText @bind-Value="UpdateModel.AllowedBrandCodes" /></label>
+                            <label>Allowed FY<InputText @bind-Value="UpdateModel.AllowedFinancialYears" /></label>
+                        </div>
+                        <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="UpdateModel.RoleIds" />
+                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.IsActive" /><span>Account active</span></label>
+                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token</span></label>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Save changes</button>
+                            <button class="admin-button secondary" type="button" @onclick="ToggleActiveAsync" disabled="@IsSaving">@(SelectedAccount.IsActive ? "Disable" : "Enable")</button>
+                            <button class="admin-button secondary" type="button" @onclick="ToggleMobileAsync" disabled="@IsSaving">@(SelectedAccount.MobileAccessEnabled ? "Revoke Mobile API" : "Grant Mobile API")</button>
+                            @if (SelectedAccount.IsLocked)
+                            {
+                                <button class="admin-button secondary" type="button" @onclick="UnlockAsync">Unlock</button>
+                            }
+                        </div>
+                    </EditForm>
+                }
+            </section>
+        </div>
+    </main>
+</div>
+
+@code {
+    private IReadOnlyList<TenantChannelPolicyDto> Tenants = [];
+    private IReadOnlyList<AccessAccountDto> Accounts = [];
+    private IReadOnlyList<AccessRoleDto> Roles = [];
+    private string SelectedTenantKey = "kapson";
+    private AccountPortal SelectedPortal = AccountPortal.Erp;
+    private AccessAccountDto? SelectedAccount;
+    private CreateAccessAccountRequest CreateModel = new();
+    private UpdateAccessAccountRequest UpdateModel = new();
+    private bool IsSaving;
+    private string? StatusMessage;
+    private string StatusClass = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tenants = await AccountService.GetTenantsAsync();
+        if (Tenants.Count > 0) SelectedTenantKey = Tenants[0].TenantKey;
+        await LoadAsync();
+        NewAccount();
+    }
+
+    private async Task LoadAsync()
+    {
+        Roles = await RoleService.GetAllAsync(SelectedTenantKey, SelectedPortal);
+        Accounts = await AccountService.GetAllAsync(SelectedTenantKey, SelectedPortal);
+    }
+
+    private async Task TenantChangedAsync(ChangeEventArgs e)
+    {
+        SelectedTenantKey = e.Value?.ToString() ?? SelectedTenantKey;
+        await LoadAsync();
+        NewAccount();
+    }
+
+    private async Task SetPortalAsync(AccountPortal portal)
+    {
+        SelectedPortal = portal;
+        await LoadAsync();
+        NewAccount();
+    }
+
+    private void NewAccount()
+    {
+        SelectedAccount = null;
+        var defaultRole = Roles.FirstOrDefault(r => r.IsSystem && r.IsActive);
+        CreateModel = new CreateAccessAccountRequest
+        {
+            TenantKey = SelectedTenantKey,
+            Portal = SelectedPortal,
+            UserName = NonNameUsernamePolicy.SuggestCode(SelectedPortal.ToString()[..Math.Min(3, SelectedPortal.ToString().Length)], Accounts.Count + 101),
+            IsActive = true,
+            RoleIds = defaultRole is null ? [] : [defaultRole.Id]
+        };
+    }
+
+    private void EditAccount(AccessAccountDto acc)
+    {
+        SelectedAccount = acc;
+        UpdateModel = new UpdateAccessAccountRequest
+        {
+            Id = acc.Id, DisplayName = acc.DisplayName, Email = acc.Email, EmployeeNumber = acc.EmployeeNumber,
+            AllowedCompanyCodes = acc.AllowedCompanyCodes, AllowedStoreCodes = acc.AllowedStoreCodes,
+            AllowedBrandCodes = acc.AllowedBrandCodes, AllowedFinancialYears = acc.AllowedFinancialYears,
+            IsActive = acc.IsActive, MobileAccessEnabled = acc.MobileAccessEnabled, RoleIds = [.. acc.RoleIds]
+        };
+    }
+
+    private async Task CreateAsync()
+    {
+        try
+        {
+            IsSaving = true;
+            var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var created = await AccountService.CreateAsync(CreateModel, actor);
+            await LoadAsync();
+            EditAccount(created);
+            StatusClass = "success";
+            StatusMessage = $"Account '{created.UserName}' provisioned in KapsonEnterpriseAuthDb.";
+        }
+        catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task UpdateAsync()
+    {
+        try
+        {
+            IsSaving = true;
+            var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var updated = await AccountService.UpdateAsync(UpdateModel, actor);
+            await LoadAsync();
+            EditAccount(updated);
+            StatusClass = "success";
+            StatusMessage = $"Account '{updated.UserName}' updated.";
+        }
+        catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task ToggleActiveAsync()
+    {
+        if (SelectedAccount is null) return;
+        var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+        await AccountService.SetActiveAsync(SelectedAccount.Id, !SelectedAccount.IsActive, actor);
+        await LoadAsync();
+        EditAccount(Accounts.Single(a => a.Id == SelectedAccount.Id));
+    }
+
+    private async Task ToggleMobileAsync()
+    {
+        if (SelectedAccount is null) return;
+        var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+        await AccountService.SetMobileAccessAsync(SelectedAccount.Id, !SelectedAccount.MobileAccessEnabled, actor);
+        await LoadAsync();
+        EditAccount(Accounts.Single(a => a.Id == SelectedAccount.Id));
+    }
+
+    private async Task UnlockAsync()
+    {
+        if (SelectedAccount is null) return;
+        var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+        await AccountService.UnlockAsync(SelectedAccount.Id, actor);
+        await LoadAsync();
+        EditAccount(Accounts.Single(a => a.Id == SelectedAccount.Id));
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+}
+

@@ -1,0 +1,188 @@
+@page "/kapmanage/admin/roles"
+@page "/admin/roles"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+@inject IEnterpriseAccessAccountService AccountService
+@inject IEnterpriseAccessRoleService RoleService
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Roles &amp; RBAC Matrix | Kapson Admin</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="roles" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">ROLE-BASED ACCESS CONTROL · ALL 7 CLIENT PORTALS</span>
+                <h1>Roles and permission matrix</h1>
+                <p>Protected system roles are reconciled automatically. Create custom roles with exact module permissions across Retail ERP/FinSys, HR, Ops/VM, POS, Vendor B2B, Assets and Employee apps.</p>
+            </div>
+            <div class="admin-heading-actions">
+                <a class="admin-button secondary" href="/kapmanage/admin/accounts">Accounts</a>
+                <button class="admin-button primary" type="button" @onclick="NewRole">Create custom role</button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
+
+        <div class="access-context-bar">
+            <label>
+                <span>Licensed client</span>
+                <select value="@SelectedTenantKey" @onchange="TenantChangedAsync">
+                    @foreach (var t in Tenants)
+                    {
+                        <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
+                    }
+                </select>
+            </label>
+            <div class="access-portal-switch" role="group" aria-label="Role portal" style="flex-wrap:wrap;">
+                @foreach (var p in PortalRegistry.ClientManageablePortals)
+                {
+                    <button type="button" class="@(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
+                }
+            </div>
+            <span class="access-context-summary"><strong>@Roles.Count</strong> roles · <strong>@Catalog.Count</strong> permissions</span>
+        </div>
+
+        <div class="role-management-layout">
+            <section class="admin-panel access-list-panel">
+                <div class="admin-section-title"><div><span>01</span><h2>@SelectedPortal roles</h2></div></div>
+                <div class="access-role-list">
+                    @foreach (var r in Roles)
+                    {
+                        <button type="button" class="access-role-row @(SelectedRole?.Id == r.Id ? "selected" : null)" @onclick="() => SelectRole(r)">
+                            <span class="access-role-icon">@(r.IsSystem ? "◆" : "◇")</span>
+                            <span><strong>@r.DisplayName</strong><small>@r.RoleCode · @r.PermissionKeys.Count permissions</small></span>
+                            <span class="access-state-stack">
+                                <em class="@(r.IsActive ? "active" : "inactive")">@(r.IsActive ? "Active" : "Inactive")</em>
+                                <small>@r.AccountCount account@(r.AccountCount == 1 ? "" : "s")</small>
+                            </span>
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <section class="admin-panel role-editor-panel">
+                <div class="admin-section-title">
+                    <div><span>02</span><h2>@(SelectedRole is null ? "Create custom role" : SelectedRole.DisplayName)</h2></div>
+                    @if (SelectedRole?.IsSystem == true) { <em class="access-system-badge">Protected system role</em> }
+                </div>
+
+                @if (SelectedRole?.IsSystem == true)
+                {
+                    <div class="access-system-note">
+                        <strong>@SelectedRole.DisplayName</strong>
+                        <p>@SelectedRole.Description</p>
+                        <span>Protected system roles stay aligned with the permission catalog. Create a custom role for tailored access.</span>
+                    </div>
+                    <PermissionMatrix Catalog="Catalog" PermissionKeys="SelectedRole.PermissionKeys" ReadOnly="true" />
+                }
+                else
+                {
+                    <EditForm Model="EditorModel" OnValidSubmit="SaveAsync">
+                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                        <div class="admin-form-grid">
+                            <label>Role code<InputText @bind-Value="EditorModel.RoleCode" disabled="@(SelectedRole is not null)" placeholder="ERP_MERCH_LEAD" /></label>
+                            <label>Display name<InputText @bind-Value="EditorModel.DisplayName" placeholder="Merchandise Buyer Lead" /></label>
+                            <label class="span-two">Description<InputTextArea @bind-Value="EditorModel.Description" /></label>
+                        </div>
+                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="EditorModel.IsActive" /><span>Role active for assignment</span></label>
+                        <PermissionMatrix Catalog="Catalog" PermissionKeys="EditorModel.PermissionKeys" PermissionKeysChanged="keys => { EditorModel.PermissionKeys = keys; return Task.CompletedTask; }" />
+                        <div class="admin-form-actions admin-form-gap">
+                            <button class="admin-button primary" type="submit" disabled="@IsSaving">@(SelectedRole is null ? "Create role" : "Save role")</button>
+                            @if (SelectedRole is not null)
+                            {
+                                <button class="admin-button danger" type="button" @onclick="DeleteAsync" disabled="@(SelectedRole.AccountCount > 0)">Delete role</button>
+                            }
+                        </div>
+                    </EditForm>
+                }
+            </section>
+        </div>
+    </main>
+</div>
+
+@code {
+    private IReadOnlyList<TenantChannelPolicyDto> Tenants = [];
+    private IReadOnlyList<AccessRoleDto> Roles = [];
+    private IReadOnlyList<PermissionDefinitionDto> Catalog => RoleService.GetPermissionCatalog(SelectedPortal);
+    private string SelectedTenantKey = "kapson";
+    private AccountPortal SelectedPortal = AccountPortal.Erp;
+    private AccessRoleDto? SelectedRole;
+    private SaveAccessRoleRequest EditorModel = new();
+    private bool IsSaving;
+    private string? StatusMessage;
+    private string StatusClass = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tenants = await AccountService.GetTenantsAsync();
+        if (Tenants.Count > 0) SelectedTenantKey = Tenants[0].TenantKey;
+        await ReloadAsync();
+    }
+
+    private async Task TenantChangedAsync(ChangeEventArgs e)
+    {
+        SelectedTenantKey = e.Value?.ToString() ?? SelectedTenantKey;
+        await ReloadAsync();
+    }
+
+    private async Task SetPortalAsync(AccountPortal portal)
+    {
+        SelectedPortal = portal;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        Roles = await RoleService.GetAllAsync(SelectedTenantKey, SelectedPortal);
+        if (Roles.Count > 0) SelectRole(Roles[0]); else NewRole();
+    }
+
+    private void NewRole()
+    {
+        SelectedRole = null;
+        EditorModel = new SaveAccessRoleRequest { TenantKey = SelectedTenantKey, Portal = SelectedPortal, IsActive = true };
+    }
+
+    private void SelectRole(AccessRoleDto r)
+    {
+        SelectedRole = r;
+        EditorModel = new SaveAccessRoleRequest
+        {
+            Id = r.Id, TenantKey = r.TenantKey, Portal = r.Portal, RoleCode = r.RoleCode,
+            DisplayName = r.DisplayName, Description = r.Description, IsActive = r.IsActive,
+            PermissionKeys = [.. r.PermissionKeys]
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            IsSaving = true;
+            var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var saved = await RoleService.SaveAsync(EditorModel, actor);
+            await ReloadAsync();
+            SelectRole(Roles.Single(r => r.Id == saved.Id));
+            StatusClass = "success";
+            StatusMessage = $"Role '{saved.RoleCode}' saved.";
+        }
+        catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (SelectedRole is null) return;
+        try
+        {
+            var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            await RoleService.DeleteAsync(SelectedRole.Id, actor);
+            await ReloadAsync();
+            StatusClass = "success";
+            StatusMessage = "Custom role deleted.";
+        }
+        catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
+    }
+}
+

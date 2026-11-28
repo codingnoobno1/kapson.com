@@ -1,0 +1,53 @@
+@page "/kapmanage/admin/audit"
+@page "/admin/audit"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+@inject IEnterpriseAccessAccountService AccessService
+
+<PageTitle>Security Audit Log | Kapson Admin</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="audit" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">COMPLIANCE &amp; TRACEABILITY</span>
+                <h1>Enterprise Identity Audit Log</h1>
+                <p>Tracks account provisioning, RBAC role edits, Mobile API access grants/revocations and tenant policy updates in <code>KapsonEnterpriseAuthDb</code>.</p>
+            </div>
+        </div>
+
+        <section class="admin-panel">
+            @if (Entries.Count == 0)
+            {
+                <div class="access-empty"><strong>No audit events recorded yet</strong><span>Changes to accounts, roles or tenant policies appear here automatically.</span></div>
+            }
+            else
+            {
+                <div class="admin-table-wrap">
+                <table class="audit-table">
+                    <thead>
+                        <tr><th>Timestamp (UTC)</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Entries)
+                        {
+                            <tr>
+                                <td>@e.OccurredUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td><strong>@e.Action</strong></td>
+                                <td>@e.SubjectType · <code>@e.SubjectId</code></td>
+                                <td><code style="font-size:.74rem;word-break:break-all;">@e.DetailJson</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+        </section>
+    </main>
+</div>
+
+@code {
+    private IReadOnlyList<IdentityAuditDto> Entries = [];
+    protected override async Task OnInitializedAsync() => Entries = await AccessService.GetAuditLogsAsync(take: 100);
+}
+

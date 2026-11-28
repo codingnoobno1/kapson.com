@@ -1,0 +1,24 @@
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="routeData">
+                <NotAuthorized>
+                    <RedirectToManageLogin />
+                </NotAuthorized>
+                <Authorizing>
+                    <main class="not-found-page"><p>Verifying access…</p></main>
+                </Authorizing>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <PageTitle>Page Not Found | Kapson</PageTitle>
+            <main class="not-found-page">
+                <h1>Page not found</h1>
+                <p>The requested storefront or management page does not exist.</p>
+                <a class="button button-dark" href="/">Back to Kapson Storefront</a>
+            </main>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
+

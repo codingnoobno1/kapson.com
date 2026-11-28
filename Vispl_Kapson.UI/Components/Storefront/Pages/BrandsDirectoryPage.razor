@@ -1,0 +1,103 @@
+@page "/brands"
+@inject IStorefrontManager StorefrontService
+
+<PageTitle>Brand Houses | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveSection="brands" />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <span>Brand Houses</span>
+            </nav>
+            <h1>Our Brand Houses</h1>
+            <p>Each label at Kapson lives inside its own curated boutique — separating our authorized international partner houses from Kapson's signature private labels.</p>
+        </div>
+    </section>
+
+    <!-- 01. International Partner Houses -->
+    <section class="ks-section">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">01 · Authorized Partner Boutiques</span>
+                    <h2>Global Partner Houses</h2>
+                    <p>Authentic seasonal collections procured directly from international fashion and sportstyle houses.</p>
+                </div>
+                <a class="ks-text-action" href="/search?ownership=ThirdParty">Shop All Partners</a>
+            </div>
+
+            <div class="ks-brand-cards">
+                @foreach (var brand in PartnerBrands)
+                {
+                    <a class="ks-brand-card" href="/b/@brand.Slug">
+                        <div class="ks-brand-card-media">
+                            <img src="@brand.HeroImageUrl" alt="@brand.BrandName" loading="lazy" />
+                        </div>
+                        <div class="ks-brand-card-body">
+                            <span class="ks-kicker">@brand.CountryOfOrigin · Authorized Partner</span>
+                            <h3>@brand.BrandName</h3>
+                            <p>@brand.HeroSummary</p>
+                            <div class="ks-brand-card-foot">
+                                <span>@brand.ProductCount Styles</span>
+                                <span>Enter Boutique →</span>
+                            </div>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- 02. House of Kapson Private Labels -->
+    <section class="ks-section ks-section-stone">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker ks-kicker-accent">02 · Signature Private Labels</span>
+                    <h2>House of Kapson</h2>
+                    <p>Designed and tailored in-house for Indian silhouettes — spanning contemporary menswear, womenswear, and junior occasionwear.</p>
+                </div>
+                <a class="ks-text-action" href="/search?ownership=OwnBrand">Shop All House Labels</a>
+            </div>
+
+            <div class="ks-brand-cards-3">
+                @foreach (var brand in HouseBrands)
+                {
+                    <a class="ks-brand-card" style="grid-template-columns:1fr;" href="/b/@brand.Slug">
+                        <div class="ks-brand-card-media" style="aspect-ratio:4/3;min-height:220px;">
+                            <img src="@brand.HeroImageUrl" alt="@brand.BrandName" loading="lazy" />
+                        </div>
+                        <div class="ks-brand-card-body">
+                            <span class="ks-kicker ks-kicker-accent">House of Kapson</span>
+                            <h3>@brand.BrandName</h3>
+                            <p>@brand.HeroSummary</p>
+                            <div class="ks-brand-card-foot">
+                                <span>@brand.ProductCount Styles</span>
+                                <span>Enter Boutique →</span>
+                            </div>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+    </section>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private List<BrandStorefrontDto> PartnerBrands { get; set; } = [];
+    private List<BrandStorefrontDto> HouseBrands { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var brands = await StorefrontService.GetPublishedBrandsAsync();
+        PartnerBrands = brands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "ThirdParty").ToList();
+        HouseBrands = brands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "OwnBrand").ToList();
+    }
+}
+

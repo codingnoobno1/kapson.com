@@ -1,0 +1,111 @@
+@page "/kapmanage/admin/stores"
+@page "/admin/stores"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+@inject IStorefrontManager StorefrontService
+
+<PageTitle>Nearby Stores &amp; Dark Stores | Kapson Admin</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="stores" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">STORE DIRECTORY · NEARBY &amp; KAPSONS NOW</span>
+                <h1>Retail &amp; Dark Store Locations</h1>
+                <p>Configure physical stores, warehouse/store groups, stocked brand slugs, Click &amp; Collect and KAPSONS NOW 30-minute dark-store readiness.</p>
+            </div>
+            <button class="admin-button primary" type="button" @onclick="NewStore">+ Add Store</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
+
+        <div class="admin-tenant-layout">
+            <section class="admin-panel">
+                <div class="admin-section-title"><div><span>@Stores.Count</span><h2>Stores &amp; Hubs</h2></div></div>
+                <div class="admin-tenant-list">
+                    @foreach (var st in Stores)
+                    {
+                        <button type="button" class="admin-tenant-item @(Editor.StoreCode == st.StoreCode ? "active" : null)" @onclick="() => SelectStore(st)">
+                            <span class="admin-tenant-avatar">@st.City[..2].ToUpperInvariant()</span>
+                            <span>
+                                <strong>@st.Name</strong>
+                                <small>@st.StoreCode · @st.City (@st.Pincode) · @st.StoreGroup</small>
+                            </span>
+                            <em class="@(st.IsActive ? "active" : null)">@(st.IsDarkStoreEnabled ? "⚡ 30-Min" : "Retail")</em>
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <section class="admin-panel">
+                <div class="admin-section-title"><div><span>LOC</span><h2>@(Editor.Id == 0 ? "Add Store" : Editor.Name)</h2></div></div>
+                <EditForm Model="Editor" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                    <div class="admin-form-grid">
+                        <label>Store Code<InputText @bind-Value="Editor.StoreCode" placeholder="STR-ASR-01" /></label>
+                        <label>Store Name<InputText @bind-Value="Editor.Name" placeholder="Kapsons — Amritsar" /></label>
+                        <label>City<InputText @bind-Value="Editor.City" /></label>
+                        <label>State<InputText @bind-Value="Editor.State" /></label>
+                        <label>Pincode<InputText @bind-Value="Editor.Pincode" /></label>
+                        <label>Store / Warehouse Group<InputText @bind-Value="Editor.StoreGroup" /></label>
+                        <label>Latitude<InputNumber @bind-Value="Editor.Latitude" /></label>
+                        <label>Longitude<InputNumber @bind-Value="Editor.Longitude" /></label>
+                        <label>Phone<InputText @bind-Value="Editor.Phone" /></label>
+                        <label>Opening Hours<InputText @bind-Value="Editor.OpeningHours" /></label>
+                        <label class="span-two">Full Address<InputText @bind-Value="Editor.Address" /></label>
+                        <label class="span-two">Stocked Brand Slugs (comma-separated)<InputText @bind-Value="Editor.StockedBrandSlugs" placeholder="kapson,kapkids,kap-men,tommy-hilfiger,puma" /></label>
+                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.ClickAndCollectEnabled" /><span>Click &amp; Collect Enabled</span></label>
+                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.IsDarkStoreEnabled" /><span>KAPSONS NOW 30-Min Dark Store</span></label>
+                        <label class="admin-check span-two"><InputCheckbox @bind-Value="Editor.IsActive" /><span>Store is active on Storefront</span></label>
+                    </div>
+                    <div class="admin-form-actions admin-form-gap">
+                        <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Store Location</button>
+                    </div>
+                </EditForm>
+            </section>
+        </div>
+    </main>
+</div>
+
+@code {
+    private IReadOnlyList<StoreLocationDto> Stores = [];
+    private StoreLocationDto Editor = new();
+    private bool IsSaving;
+    private string? StatusMessage;
+    private string StatusClass = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        if (Stores.Count > 0) SelectStore(Stores[0]);
+    }
+
+    private void NewStore() { Editor = new StoreLocationDto { IsActive = true, ClickAndCollectEnabled = true }; StatusMessage = null; }
+
+    private void SelectStore(StoreLocationDto st) => Editor = new StoreLocationDto
+    {
+        Id = st.Id, TenantKey = st.TenantKey, StoreCode = st.StoreCode, Name = st.Name,
+        City = st.City, State = st.State, Pincode = st.Pincode, Address = st.Address,
+        StoreGroup = st.StoreGroup, Latitude = st.Latitude, Longitude = st.Longitude,
+        Phone = st.Phone, OpeningHours = st.OpeningHours, IsDarkStoreEnabled = st.IsDarkStoreEnabled,
+        ClickAndCollectEnabled = st.ClickAndCollectEnabled, StockedBrandSlugs = st.StockedBrandSlugs, IsActive = st.IsActive
+    };
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            IsSaving = true;
+            var saved = await StorefrontService.SaveStoreAsync(Editor);
+            await RefreshAsync();
+            SelectStore(saved);
+            StatusClass = "success";
+            StatusMessage = $"Store '{saved.StoreCode}' saved to KapsonStoreDb.";
+        }
+        catch (Exception ex) { StatusClass = "error"; StatusMessage = ex.Message; }
+        finally { IsSaving = false; }
+    }
+
+    private async Task RefreshAsync() => Stores = await StorefrontService.GetStoresAsync(activeOnly: false);
+}
+

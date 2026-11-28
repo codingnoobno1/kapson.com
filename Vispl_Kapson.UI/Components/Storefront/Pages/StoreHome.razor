@@ -1,0 +1,272 @@
+@page "/"
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+
+<PageTitle>KAPSON — Multi-Brand Fashion &amp; House Labels | kapson.com</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveBrand="FlagshipBrand" OnStoreChanged="ReloadCatalogAsync" />
+
+    <!-- 1. Quiet Luxury Editorial Hero -->
+    <section class="ks-hero">
+        <img class="ks-hero-img" src="_content/Vispl_Kapson.UI/images/editorial/house-kapson.jpg" alt="Kapson Autumn Winter 2026 Collection" />
+        <div class="ks-hero-scrim"></div>
+        <div class="ks-wrap">
+            <div class="ks-hero-content">
+                <span class="ks-kicker ks-kicker-light">Autumn / Winter 2026 · Multi-Brand Edit</span>
+                <h1>Global fashion houses, curated with quiet restraint.</h1>
+                <p>Authorized international boutiques alongside Kapson's signature private labels — available online with complimentary click-and-collect across North India.</p>
+                <div class="ks-hero-actions">
+                    <a class="ks-btn ks-btn-light" href="/search?new=true">Shop New Arrivals</a>
+                    <a class="ks-btn ks-btn-outline-light" href="/brands">Explore Brand Houses</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. Clear Architectural Separation: Partner Houses vs. House of Kapson -->
+    <section class="ks-house-strip" aria-label="Brand Houses Directory">
+        <div class="ks-wrap ks-house-strip-grid">
+            <div>
+                <div class="ks-house-group-head">
+                    <span>Global Partner Houses · Authorized Boutiques</span>
+                    <a href="/search?ownership=ThirdParty">Shop All Partners</a>
+                </div>
+                <div class="ks-house-links">
+                    @foreach (var brand in PartnerBrands)
+                    {
+                        <a class="ks-house-link" href="/b/@brand.Slug">
+                            @brand.BrandName
+                            <small>@brand.ProductCount</small>
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-house-divider"></div>
+
+            <div>
+                <div class="ks-house-group-head">
+                    <span>House of Kapson · Private Labels</span>
+                    <a href="/search?ownership=OwnBrand">Shop House Labels</a>
+                </div>
+                <div class="ks-house-links">
+                    @foreach (var brand in HouseBrands)
+                    {
+                        <a class="ks-house-link" href="/b/@brand.Slug">
+                            @brand.BrandName
+                            <small>@brand.ProductCount</small>
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. Shop by Department (4 Editorial Tiles) -->
+    <section class="ks-section">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">Departments</span>
+                    <h2>Curated by Wardrobe</h2>
+                </div>
+                <a class="ks-text-action" href="/search">Browse Full Catalog</a>
+            </div>
+
+            <div class="ks-dept-grid">
+                <a class="ks-dept-tile" href="/search?dept=Men">
+                    <img src="_content/Vispl_Kapson.UI/images/editorial/dept-men.jpg" alt="Menswear" loading="lazy" />
+                    <div class="ks-dept-caption">
+                        <small>Tailoring &amp; Casual</small>
+                        <strong>Menswear</strong>
+                    </div>
+                </a>
+                <a class="ks-dept-tile" href="/search?dept=Women">
+                    <img src="_content/Vispl_Kapson.UI/images/editorial/dept-women.jpg" alt="Womenswear" loading="lazy" />
+                    <div class="ks-dept-caption">
+                        <small>Outerwear &amp; Drape</small>
+                        <strong>Womenswear</strong>
+                    </div>
+                </a>
+                <a class="ks-dept-tile" href="/search?dept=Kids">
+                    <img src="_content/Vispl_Kapson.UI/images/editorial/dept-kids.jpg" alt="KapKids Junior" loading="lazy" />
+                    <div class="ks-dept-caption">
+                        <small>Ages 2 – 14</small>
+                        <strong>Junior &amp; Kids</strong>
+                    </div>
+                </a>
+                <a class="ks-dept-tile" href="/search?category=Footwear">
+                    <img src="_content/Vispl_Kapson.UI/images/products/puma-runner-black.jpg" alt="Footwear and Sportstyle" loading="lazy" />
+                    <div class="ks-dept-caption">
+                        <small>Court &amp; Movement</small>
+                        <strong>Footwear</strong>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. Separated Section: International Partner Houses -->
+    <section class="ks-section" style="padding-top:16px;">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">Authorized International Boutiques</span>
+                    <h2>Global Partner Houses</h2>
+                    <p>Authentic seasonal collections sourced directly from global brand partners, cleanly separated by house.</p>
+                </div>
+                <a class="ks-text-action" href="/search?ownership=ThirdParty">View All Partner Styles</a>
+            </div>
+
+            <div class="ks-tabs" role="tablist" aria-label="Filter partner brands">
+                <button type="button" class="ks-tab @(SelectedPartnerSlug is null ? "active" : null)" @onclick="() => SelectedPartnerSlug = null">
+                    All Partners
+                </button>
+                @foreach (var b in PartnerBrands)
+                {
+                    var slug = b.Slug;
+                    <button type="button" class="ks-tab @(SelectedPartnerSlug == slug ? "active" : null)" @onclick="() => SelectedPartnerSlug = slug">
+                        @b.BrandName
+                    </button>
+                }
+            </div>
+
+            @if (FilteredPartnerProducts.Count == 0)
+            {
+                <div class="ks-empty">
+                    <h3>No styles stocked at @Session.SelectedStore?.Name</h3>
+                    <p>Clear your store filter or browse all locations to view this brand's complete seasonal edit.</p>
+                    <a class="ks-btn ks-btn-outline" href="/search?ownership=ThirdParty">Browse Full Catalog</a>
+                </div>
+            }
+            else
+            {
+                <div class="ks-grid-4">
+                    @foreach (var item in FilteredPartnerProducts.Take(8))
+                    {
+                        <ProductCard Product="item" />
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <!-- 5. Separated Section: House of Kapson (Own Private Labels on Warm Stone Band) -->
+    <section class="ks-section ks-section-stone">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker ks-kicker-accent">House of Kapson · Signature Private Labels</span>
+                    <h2>Designed In-House</h2>
+                    <p>Precision tailoring, timeless camel outerwear, and refined junior occasionwear crafted exclusively under Kapson's own labels.</p>
+                </div>
+                <a class="ks-text-action" href="/search?ownership=OwnBrand">View All House Labels</a>
+            </div>
+
+            <div class="ks-tabs" role="tablist" aria-label="Filter House of Kapson labels">
+                <button type="button" class="ks-tab @(SelectedHouseSlug is null ? "active" : null)" @onclick="() => SelectedHouseSlug = null">
+                    All House Labels
+                </button>
+                @foreach (var b in HouseBrands)
+                {
+                    var slug = b.Slug;
+                    <button type="button" class="ks-tab @(SelectedHouseSlug == slug ? "active" : null)" @onclick="() => SelectedHouseSlug = slug">
+                        @b.BrandName
+                    </button>
+                }
+            </div>
+
+            <div class="ks-grid-4">
+                @foreach (var item in FilteredHouseProducts.Take(8))
+                {
+                    <ProductCard Product="item" />
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. Omnichannel Flagship Store Experience -->
+    <section class="ks-section">
+        <div class="ks-wrap">
+            <div class="ks-editorial-split">
+                <div class="ks-editorial-split-media">
+                    <img src="_content/Vispl_Kapson.UI/images/editorial/store-interior.jpg" alt="Kapsons Flagship Retail Store Interior" loading="lazy" />
+                </div>
+                <div class="ks-editorial-split-body">
+                    <span class="ks-kicker">Flagship &amp; Express Stores</span>
+                    <h2>Experience Kapson In-Store</h2>
+                    <p>Check live size availability across our flagship stores in Chandigarh, Mohali, Ludhiana, Jalandhar, and South Delhi before you visit — or reserve online for same-day pickup.</p>
+                    <div class="ks-promise-row">
+                        <div>
+                            <strong>Click &amp; Collect</strong>
+                            <span>Reserve online and collect in-store within 2 hours.</span>
+                        </div>
+                        <div>
+                            <strong>Express Dispatch</strong>
+                            <span>Same-day KAPSONS NOW delivery in Tricity &amp; South Delhi.</span>
+                        </div>
+                        <div>
+                            <strong>Personal Styling</strong>
+                            <span>Complimentary alterations at our Chandigarh &amp; Ludhiana flagships.</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <a class="ks-btn ks-btn-dark" href="/stores">Explore Our Stores</a>
+                        <a class="ks-btn ks-btn-outline" href="/careers">Careers at Kapson</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <StorefrontFooter ActiveBrand="FlagshipBrand" />
+</div>
+
+@code {
+    private BrandStorefrontDto? FlagshipBrand { get; set; }
+    private List<BrandStorefrontDto> PartnerBrands { get; set; } = [];
+    private List<BrandStorefrontDto> HouseBrands { get; set; } = [];
+    private List<CatalogProductDto> PartnerProducts { get; set; } = [];
+    private List<CatalogProductDto> HouseProducts { get; set; } = [];
+    private string? SelectedPartnerSlug { get; set; }
+    private string? SelectedHouseSlug { get; set; }
+
+    private IReadOnlyList<CatalogProductDto> FilteredPartnerProducts =>
+        string.IsNullOrWhiteSpace(SelectedPartnerSlug)
+            ? PartnerProducts
+            : PartnerProducts.Where(p => string.Equals(p.BrandSlug, SelectedPartnerSlug, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private IReadOnlyList<CatalogProductDto> FilteredHouseProducts =>
+        string.IsNullOrWhiteSpace(SelectedHouseSlug)
+            ? HouseProducts
+            : HouseProducts.Where(p => string.Equals(p.BrandSlug, SelectedHouseSlug, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var allBrands = await StorefrontService.GetPublishedBrandsAsync();
+        FlagshipBrand = allBrands.FirstOrDefault(b => b.IsDefaultFlagship);
+        PartnerBrands = allBrands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "ThirdParty").ToList();
+        HouseBrands = allBrands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "OwnBrand").ToList();
+        await ReloadCatalogAsync();
+    }
+
+    private async Task ReloadCatalogAsync()
+    {
+        var storeCode = Session.SelectedStore?.StoreCode;
+        PartnerProducts = (await StorefrontService.SearchCatalogAsync(new CatalogSearchRequest
+        {
+            OwnershipType = "ThirdParty",
+            StoreCode = storeCode,
+            SortBy = "featured"
+        })).ToList();
+
+        HouseProducts = (await StorefrontService.SearchCatalogAsync(new CatalogSearchRequest
+        {
+            OwnershipType = "OwnBrand",
+            StoreCode = storeCode,
+            SortBy = "featured"
+        })).ToList();
+    }
+}
+

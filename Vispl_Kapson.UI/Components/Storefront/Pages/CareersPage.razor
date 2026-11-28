@@ -1,0 +1,126 @@
+@page "/careers"
+@page "/kapson_home"
+@inject IStorefrontManager Storefront
+
+<PageTitle>Careers at Kapson | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+
+    <section class="ks-hero" style="min-height:460px;">
+        <img class="ks-hero-img" src="_content/Vispl_Kapson.UI/images/editorial/store-interior.jpg" alt="Careers at Kapson Retail" />
+        <div class="ks-hero-scrim" style="background:linear-gradient(90deg, rgba(11,21,48,.86) 0%, rgba(11,21,48,.62) 55%, rgba(11,21,48,.28) 100%);"></div>
+        <div class="ks-wrap">
+            <div class="ks-hero-content" style="padding:72px 0 64px;">
+                <span class="ks-kicker ks-kicker-light">Careers at Kapson</span>
+                <h1>Build what's next. Grow with us.</h1>
+                <p>Join more than 1,500 people shaping enduring fashion retail, partner brand boutiques, and digital commerce across India.</p>
+                <div class="ks-hero-actions">
+                    <a class="ks-btn ks-btn-light" href="#openings">Explore Open Positions</a>
+                    <a class="ks-btn ks-btn-outline-light" href="/stores">Explore Our Stores</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="ks-house-strip">
+        <div class="ks-wrap ks-careers-stats">
+            <div>
+                <div style="font-family:var(--ks-serif);font-size:2.4rem;">30+</div>
+                <div class="ks-kicker" style="margin:6px 0 0;">Years of Retail Craft</div>
+            </div>
+            <div>
+                <div style="font-family:var(--ks-serif);font-size:2.4rem;">1,500+</div>
+                <div class="ks-kicker" style="margin:6px 0 0;">People Growing Together</div>
+            </div>
+            <div>
+                <div style="font-family:var(--ks-serif);font-size:2.4rem;">25+</div>
+                <div class="ks-kicker" style="margin:6px 0 0;">Flagship Locations &amp; Teams</div>
+            </div>
+        </div>
+    </section>
+
+    <section id="openings" class="ks-section">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">Open Positions · Kapson Storefront Catalog</span>
+                    <h2>Find work that moves you forward.</h2>
+                </div>
+                <a class="ks-text-action" href="mailto:careers@kapsons.com">Email Talent Desk →</a>
+            </div>
+
+            <div class="ks-tabs">
+                <button type="button" class="ks-tab @(SelectedDept is null ? "active" : null)" @onclick="() => SelectedDept = null">
+                    All Departments (@Openings.Count)
+                </button>
+                @foreach (var dept in Departments)
+                {
+                    var d = dept;
+                    <button type="button" class="ks-tab @(SelectedDept == d ? "active" : null)" @onclick="() => SelectedDept = d">
+                        @d
+                    </button>
+                }
+            </div>
+
+            @if (IsLoading)
+            {
+                <p style="padding:32px 0;color:var(--ks-muted);">Loading current openings…</p>
+            }
+            else if (!VisibleOpenings.Any())
+            {
+                <div class="ks-career-empty">
+                    <h3>No open positions in this department right now</h3>
+                    <p>Check back soon or send your résumé to careers@kapsons.com for upcoming flagship store and head-office roles.</p>
+                </div>
+            }
+            else
+            {
+                <div style="border-top:1px solid #e7e5e0;">
+                    @foreach (var job in VisibleOpenings)
+                    {
+                        <article class="ks-career-row">
+                            <div>
+                                <span class="ks-kicker ks-kicker-accent" style="margin-bottom:6px;">@job.Department</span>
+                                <h3 style="margin:0 0 8px;font-family:var(--ks-serif);font-size:1.65rem;font-weight:400;">@job.Title</h3>
+                                <p style="margin:0;color:#555;font-size:.87rem;line-height:1.65;max-width:640px;">@job.Summary</p>
+                            </div>
+                            <div style="font-size:.8rem;color:#3f3f42;display:grid;gap:4px;">
+                                <span><strong>Location:</strong> @job.Location</span>
+                                <span><strong>Mode:</strong> @job.WorkMode · @job.EmploymentType</span>
+                            </div>
+                            <div class="ks-career-row-actions">
+                                <a class="ks-btn ks-btn-sm ks-btn-dark ks-career-apply"
+                                   href="@($"mailto:careers@kapsons.com?subject={Uri.EscapeDataString("Application: " + job.Title)}")">
+                                    Apply via Email →
+                                </a>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private IReadOnlyList<CareerOpeningSummaryDto> Openings { get; set; } = [];
+    private bool IsLoading { get; set; } = true;
+    private string? SelectedDept { get; set; }
+
+    private IEnumerable<string> Departments =>
+        Openings.Select(o => o.Department).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d);
+
+    private IEnumerable<CareerOpeningSummaryDto> VisibleOpenings =>
+        string.IsNullOrWhiteSpace(SelectedDept)
+            ? Openings
+            : Openings.Where(o => string.Equals(o.Department, SelectedDept, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Openings = await Storefront.GetPublishedCareersAsync();
+        IsLoading = false;
+    }
+}

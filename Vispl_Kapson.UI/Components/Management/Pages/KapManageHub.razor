@@ -1,0 +1,159 @@
+﻿@page "/kapmanage"
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IEnterpriseAccessAccountService AccessService
+@inject IOptions<PortalRoutingOptions> Routing
+
+<PageTitle>Kapson Management Hub (/kapmanage)</PageTitle>
+
+<div class="admin-app">
+    <ManageContextBar />
+    <header class="admin-header">
+        <div class="admin-header-bar">
+            <a class="admin-brand" href="/kapmanage">Vispl_Kapson · Management Hub</a>
+            <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen">
+                @(MenuOpen ? "Close ✕" : "Menu ☰")
+            </button>
+        </div>
+        <nav class="@(MenuOpen ? "open" : null)">
+            @if (UserPortal == AccountPortal.Platform)
+            {
+                <a href="/kapmanage/admin/dashboard" @onclick="() => MenuOpen = false">Platform Admin</a>
+                <a href="/kapmanage/director" @onclick="() => MenuOpen = false">Director</a>
+                <a href="/kapmanage/erp" @onclick="() => MenuOpen = false">ERP</a>
+                <a href="/kapmanage/finance" @onclick="() => MenuOpen = false">FinSys</a>
+                <a href="/kapmanage/vm" @onclick="() => MenuOpen = false">VM &amp; PSPD</a>
+                <a href="/kapmanage/pos" @onclick="() => MenuOpen = false">POS</a>
+            }
+            else
+            {
+                @foreach (var p in VisiblePortals)
+                {
+                    <a href="@ResolveHref(p)" @onclick="() => MenuOpen = false">@p.Title</a>
+                }
+            }
+            <a href="/" target="_blank">kapson.com Storefront ↗</a>
+        </nav>
+        <div class="admin-user-menu @(MenuOpen ? "open" : null)">
+            <span>@DisplayName (@UserPortal)</span>
+            <form method="post" action="/identity/kapmanage/logout">
+                <AntiforgeryToken />
+                <button type="submit">Sign out</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">STRICT RBAC PORTAL GATEWAY · 16 SCOPE DOC PORTALS · DOMAIN CHANGEABLE</span>
+                <h1>Authorized Management Portals</h1>
+                <p>
+                    Showing <strong>@FilteredPortals.Count</strong> authorized portal(s) for <strong>@UserPortal</strong>
+                    under <code>@(Policy?.ManagementDomain ?? Policy?.ManagementPath ?? "/kapmanage")</code>.
+                    Every portal maps to Kapsons Retail ERP Scope Document (17 Phase 1/2 modules + 12 functional areas) and can be toggled live in SQL.
+                </p>
+            </div>
+            @if (VisiblePortals.Count > 3)
+            {
+                <div style="min-width:240px;">
+                    <input style="width:100%;min-height:42px;padding:8px 12px;border:1px solid #ccd3df;border-radius:9px;background:#fff;font-size:.84rem;"
+                           placeholder="Filter portals (e.g. PSPD, FinSys, POS)..."
+                           @bind="SearchQuery" @bind:event="oninput" />
+                </div>
+            }
+        </div>
+
+        @foreach (var group in FilteredPortals.GroupBy(p => p.Group))
+        {
+            <section style="margin-bottom:36px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #dfe4ee;">
+                    <h2 style="margin:0;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#4c5872;">@group.Key</h2>
+                    <small style="color:#7a8497;font-size:.74rem;">@group.Count() @(group.Count() == 1 ? "portal" : "portals")</small>
+                </div>
+                <div class="portal-hub-grid">
+                    @foreach (var portal in group)
+                    {
+                        <a class="portal-card" href="@ResolveHref(portal)">
+                            <div class="portal-card-top">
+                                <span class="portal-code">@portal.Code</span>
+                                <span class="portal-badge">@portal.Badge</span>
+                            </div>
+                            <h2>@portal.Title</h2>
+                            <p>@portal.Subtitle</p>
+                            <div class="portal-card-foot">
+                                <span>Open @portal.Title</span>
+                                <span>→</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private string DisplayName = string.Empty;
+    private AccountPortal UserPortal = AccountPortal.Erp;
+    private TenantChannelPolicyDto? Policy;
+    private List<PortalDescriptor> VisiblePortals = [];
+    private string SearchQuery = string.Empty;
+    private bool MenuOpen;
+
+    private List<PortalDescriptor> FilteredPortals => string.IsNullOrWhiteSpace(SearchQuery)
+        ? VisiblePortals
+        : VisiblePortals.Where(p =>
+            p.Title.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            p.Subtitle.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            p.Code.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            p.Group.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "User";
+        var tenantKey = user.FindFirst("tenant_key")?.Value ?? "kapson";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+
+        Policy = await AccessService.GetTenantPolicyAsync(tenantKey);
+
+        VisiblePortals = PortalRegistry.All
+            .Where(IsAuthorizedAndEnabled)
+            .ToList();
+    }
+
+    private bool IsAuthorizedAndEnabled(PortalDescriptor portal)
+    {
+        if (Policy is not null)
+        {
+            var enabled = portal.Portal switch
+            {
+                AccountPortal.Platform => true,
+                AccountPortal.Director => Policy.DirectorPortalEnabled,
+                AccountPortal.Erp => Policy.ErpPortalEnabled,
+                AccountPortal.Finance => Policy.FinancePortalEnabled,
+                AccountPortal.SupplyChain => Policy.SupplyChainPortalEnabled,
+                AccountPortal.Operations => Policy.OperationsPortalEnabled,
+                AccountPortal.VisualMerchandising => Policy.VmPortalEnabled,
+                AccountPortal.Projects => Policy.ProjectsPortalEnabled,
+                AccountPortal.Pos => Policy.PosPortalEnabled,
+                AccountPortal.Marketing => Policy.MarketingPortalEnabled,
+                AccountPortal.Vendor => Policy.VendorPortalEnabled,
+                AccountPortal.AssetAdmin => Policy.AssetsPortalEnabled,
+                AccountPortal.SecurityIt => Policy.SecurityItPortalEnabled,
+                AccountPortal.ComplianceQuality => Policy.CompliancePortalEnabled,
+                AccountPortal.Hr => Policy.HrPortalEnabled,
+                AccountPortal.Employee => Policy.EmployeePortalEnabled,
+                _ => false
+            };
+            if (!enabled) return false;
+        }
+
+        // Strict RBAC: Platform Admin can inspect all enabled portals; every other account sees ONLY its own portal.
+        return UserPortal == AccountPortal.Platform || UserPortal == portal.Portal;
+    }
+
+    private string ResolveHref(PortalDescriptor portal) =>
+        Routing.Value.ManagementPath(portal.DefaultPath);
+}

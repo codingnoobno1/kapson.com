@@ -1,0 +1,24 @@
+﻿@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            if (user.HasClaim("must_change_password", "true"))
+            {
+                Navigation.NavigateTo("/kapmanage/change-password", forceLoad: true);
+                return;
+            }
+            Navigation.NavigateTo("/kapmanage/access-denied", forceLoad: true);
+            return;
+        }
+
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var returnUrl = string.IsNullOrWhiteSpace(relative) ? "" : $"?returnUrl={Uri.EscapeDataString("/" + relative)}";
+        Navigation.NavigateTo($"/kapmanage/login{returnUrl}", forceLoad: true);
+    }
+}
+

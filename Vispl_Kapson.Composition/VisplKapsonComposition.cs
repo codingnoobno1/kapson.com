@@ -1,0 +1,114 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Vispl_Kapson.Api.Controllers;
+using Vispl_Kapson.BM.Enterprise;
+using Vispl_Kapson.BM.ITF;
+using Vispl_Kapson.BM.Storefront;
+using Vispl_Kapson.Contracts.Caching;
+using Vispl_Kapson.Contracts.Platform;
+using Vispl_Kapson.DL.Caching;
+using Vispl_Kapson.DL.Enterprise;
+using Vispl_Kapson.DL.ITF;
+using Vispl_Kapson.DL.Storefront;
+using Vispl_Kapson.Identity.Customer;
+using Vispl_Kapson.Identity.Enterprise;
+using Vispl_Kapson.Identity.Shared;
+using Vispl_Kapson.UIVM;
+using Vispl_Kapson.Worker;
+
+namespace Vispl_Kapson.Composition;
+
+/// <summary>
+/// Central Composition Root (aligned with Vispl.HRManagement.Composition).
+/// Wires Identity (2-DB Auth), DL (2 Domain DBs + Redis Prep), BM (Business Managers),
+/// UIVM (ViewModels), Worker (Background Outbox/Alerts), and REST APIs.
+/// </summary>
+public static class VisplKapsonComposition
+{
+    public static IServiceCollection AddVisplKapsonPlatform(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        // 1. Dedicated Auth Layer (2-DB Separation: KapsonEnterpriseAuthDb + KapsonCustomerAuthDb)
+        services.AddPlatformIdentity(configuration);
+
+        // 2. Data Layer (KapsonStoreDb + KapsonErpDb + Redis/Memory Cache Prep)
+        services.AddPlatformData(configuration);
+
+        // 3. Business Manager Layer (strictly isolates UI/API from DL/DbContexts)
+        services.AddScoped<IStorefrontManager, StorefrontManager>();
+        services.AddScoped<IEnterprisePortalManager, EnterprisePortalManager>();
+        services.AddScoped<IInfraDiagnosticsManager, InfraDiagnosticsManager>();
+
+        // 4. UI ViewModels Layer
+        services.AddScoped<StorefrontSessionViewModel>();
+
+        // 5. Background Worker Layer
+        services.AddHostedService<OutboxAndAlertsWorker>();
+
+        // 6. Versioned REST & Mobile API Layer
+        services.AddControllers()
+            .AddApplicationPart(typeof(PlatformApiAssemblyMarker).Assembly);
+
+        return services;
+    }
+
+    public static async Task InitializeVisplKapsonDatabasesAsync(this WebApplication app)
+    {
+        if (!app.Configuration.GetValue("Database:InitializeOnStartup", true)) return;
+
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<EnterpriseIdentityInitializer>().InitializeAsync();
+        await scope.ServiceProvider.GetRequiredService<CustomerIdentityInitializer>().InitializeAsync();
+        await scope.ServiceProvider.GetRequiredService<StorefrontSeeder>().InitializeAsync();
+        await scope.ServiceProvider.GetRequiredService<ErpSeeder>().InitializeAsync();
+    }
+}
+
+internal sealed class InfraDiagnosticsManager(
+    EnterpriseIdentityDbContext enterpriseAuthDb,
+    CustomerIdentityDbContext customerAuthDb,
+    StorefrontDbContext storefrontDb,
+    ErpDbContext erpDb,
+    IAppCache appCache,
+    IOptions<CachingOptions> cachingOpts,
+    IOptions<PortalRoutingOptions> routingOpts,
+    IHostEnvironment env) : IInfraDiagnosticsManager
+{
+    public async Task<InfraDiagnosticsDto> GetDiagnosticsAsync(CancellationToken ct = default)
+    {
+        var entOk = await enterpriseAuthDb.Database.CanConnectAsync(ct);
+        var custOk = await customerAuthDb.Database.CanConnectAsync(ct);
+        var storeOk = await storefrontDb.Database.CanConnectAsync(ct);
+        var erpOk = await erpDb.Database.CanConnectAsync(ct);
+
+        var entUsers = entOk ? await enterpriseAuthDb.Users.CountAsync(ct) : 0;
+        var custUsers = custOk ? await customerAuthDb.Customers.CountAsync(ct) : 0;
+        var brands = storeOk ? await storefrontDb.BrandStorefronts.CountAsync(ct) : 0;
+        var stores = storeOk ? await storefrontDb.StoreLocations.CountAsync(ct) : 0;
+        var policy = entOk ? await enterpriseAuthDb.TenantChannelPolicies.AsNoTracking().FirstOrDefaultAsync(t => t.TenantKey == "kapson", ct) : null;
+
+        return new InfraDiagnosticsDto(
+            EnvironmentName: env.EnvironmentName,
+            CacheProvider: $"{appCache.ProviderName} ({cachingOpts.Value.Provider})",
+            RedisConfigured: string.Equals(cachingOpts.Value.Provider, "Redis", StringComparison.OrdinalIgnoreCase),
+            DataProtectionStorage: "Persistent FileSystem / KeyVault Ready",
+            EnterpriseAuthDbHealthy: entOk,
+            CustomerAuthDbHealthy: custOk,
+            StorefrontDbHealthy: storeOk,
+            ErpDbHealthy: erpOk,
+            ManagementEntryUrl: routingOpts.Value.ManagementCustomHost ?? routingOpts.Value.ManagementBasePath,
+            ManagementCustomHost: routingOpts.Value.ManagementCustomHost,
+            CustomerMobileApiEnabled: policy?.CustomerMobileApiEnabled ?? true,
+            EnterpriseMobileApiEnabled: policy?.EnterpriseMobileApiEnabled ?? true,
+            PosApiEnabled: policy?.PosApiEnabled ?? true,
+            BrandStorefrontCount: brands,
+            ActiveStoreCount: stores,
+            EnterpriseUserCount: entUsers,
+            CustomerUserCount: custUsers);
+    }
+}

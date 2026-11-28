@@ -1,0 +1,451 @@
+@page "/search"
+@page "/shop"
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+@inject NavigationManager Nav
+
+<PageTitle>@PageHeading | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveSection="@ActiveNavKey" OnStoreChanged="ApplyFiltersAsync" />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <span>@PageHeading</span>
+            </nav>
+            <h1>@PageHeading</h1>
+            <p>@PageSubtitle</p>
+        </div>
+    </section>
+
+    <!-- Mobile Sticky Filter & Sort Trigger Bar (shown <= 1024px) -->
+    <div class="ks-mobile-plp-bar">
+        <div class="ks-wrap ks-mobile-plp-bar-inner">
+            <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="() => ShowMobileFilters = true">
+                Filters @(ActiveFilterCount > 0 ? $"({ActiveFilterCount})" : "")
+            </button>
+            <select aria-label="Sort products" value="@SortBy" @onchange="OnSortChangedAsync">
+                <option value="featured">Sort: Featured</option>
+                <option value="newest">Sort: New Arrivals</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="ks-wrap ks-plp-layout">
+        <!-- Mobile backdrop when filter drawer is open -->
+        @if (ShowMobileFilters)
+        {
+            <div class="ks-filter-backdrop" @onclick="() => ShowMobileFilters = false"></div>
+        }
+
+        <!-- Left Faceted Filter Rail (becomes slide-over drawer on mobile <= 1024px) -->
+        <aside class="ks-filter-sidebar @(ShowMobileFilters ? "mobile-open" : null)" aria-label="Catalog filters">
+            <div class="ks-filter-mobile-head">
+                <div>
+                    <span class="ks-kicker" style="margin-bottom:2px;">Refine Collection</span>
+                    <strong style="font-family:var(--ks-serif);font-size:1.5rem;font-weight:500;">Filters</strong>
+                </div>
+                <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="() => ShowMobileFilters = false">Close</button>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Search</h3>
+                <div style="display:flex;gap:6px;">
+                    <input style="flex:1;min-height:40px;padding:6px 10px;border:1px solid #d1cec7;font-size:.84rem;"
+                           placeholder="Keyword, style, colour..."
+                           @bind="Query" @bind:event="oninput" @onchange="ApplyFiltersAsync" />
+                    <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" style="padding:0 14px;" @onclick="ApplyFiltersAsync">Go</button>
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>House Type</h3>
+                <div class="ks-filter-list">
+                    <label class="ks-filter-option">
+                        <span><input type="radio" name="ownership" checked="@(OwnershipType is null)" @onchange="() => SetOwnershipAsync(null)" /> All Houses</span>
+                    </label>
+                    <label class="ks-filter-option">
+                        <span><input type="radio" name="ownership" checked="@(OwnershipType == "ThirdParty")" @onchange='() => SetOwnershipAsync("ThirdParty")' /> Global Partner Houses</span>
+                    </label>
+                    <label class="ks-filter-option">
+                        <span><input type="radio" name="ownership" checked="@(OwnershipType == "OwnBrand")" @onchange='() => SetOwnershipAsync("OwnBrand")' /> House of Kapson</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Partner Brands</h3>
+                <div class="ks-filter-list">
+                    @foreach (var b in PartnerBrands)
+                    {
+                        var slug = b.Slug;
+                        <label class="ks-filter-option">
+                            <span>
+                                <input type="checkbox" checked="@SelectedBrands.Contains(slug)" @onchange="e => ToggleBrandAsync(slug, e.Value is true)" />
+                                @b.BrandName
+                            </span>
+                            <small>@b.ProductCount</small>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>House of Kapson</h3>
+                <div class="ks-filter-list">
+                    @foreach (var b in HouseBrands)
+                    {
+                        var slug = b.Slug;
+                        <label class="ks-filter-option">
+                            <span>
+                                <input type="checkbox" checked="@SelectedBrands.Contains(slug)" @onchange="e => ToggleBrandAsync(slug, e.Value is true)" />
+                                @b.BrandName
+                            </span>
+                            <small>@b.ProductCount</small>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Department</h3>
+                <div class="ks-filter-list">
+                    @foreach (var dept in new[] { "Men", "Women", "Kids", "Unisex" })
+                    {
+                        var d = dept;
+                        <label class="ks-filter-option">
+                            <span>
+                                <input type="radio" name="dept" checked="@string.Equals(Gender, d, StringComparison.OrdinalIgnoreCase)" @onchange="() => SetGenderAsync(d)" />
+                                @d
+                            </span>
+                        </label>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Gender))
+                    {
+                        <button type="button" style="text-align:left;border:0;background:transparent;font-size:.76rem;color:#717176;text-decoration:underline;cursor:pointer;padding:2px 0;" @onclick="() => SetGenderAsync(null)">
+                            Show all departments
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Category</h3>
+                <div class="ks-filter-list">
+                    @foreach (var cat in Categories)
+                    {
+                        var c = cat;
+                        <label class="ks-filter-option">
+                            <span>
+                                <input type="radio" name="cat" checked="@string.Equals(Category, c, StringComparison.OrdinalIgnoreCase)" @onchange="() => SetCategoryAsync(c)" />
+                                @c
+                            </span>
+                        </label>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Category))
+                    {
+                        <button type="button" style="text-align:left;border:0;background:transparent;font-size:.76rem;color:#717176;text-decoration:underline;cursor:pointer;padding:2px 0;" @onclick="() => SetCategoryAsync(null)">
+                            All categories
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Size</h3>
+                <div class="ks-size-grid">
+                    @foreach (var sz in SizeChoices)
+                    {
+                        var s = sz;
+                        <button type="button" class="ks-size-chip @(string.Equals(SelectedSize, s, StringComparison.OrdinalIgnoreCase) ? "active" : null)" @onclick="() => ToggleSizeAsync(s)">
+                            @s
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-filter-group">
+                <h3>Price (INR)</h3>
+                <div class="ks-filter-list">
+                    <label class="ks-filter-option"><span><input type="radio" name="price" checked="@(PriceBucket == "all")" @onchange='() => SetPriceBucketAsync("all")' /> All Prices</span></label>
+                    <label class="ks-filter-option"><span><input type="radio" name="price" checked="@(PriceBucket == "u4000")" @onchange='() => SetPriceBucketAsync("u4000")' /> Under ₹4,000</span></label>
+                    <label class="ks-filter-option"><span><input type="radio" name="price" checked="@(PriceBucket == "4to8")" @onchange='() => SetPriceBucketAsync("4to8")' /> ₹4,000 – ₹8,000</span></label>
+                    <label class="ks-filter-option"><span><input type="radio" name="price" checked="@(PriceBucket == "o8000")" @onchange='() => SetPriceBucketAsync("o8000")' /> Above ₹8,000</span></label>
+                </div>
+            </div>
+
+            @if (Session.SelectedStore is not null)
+            {
+                <div class="ks-filter-group">
+                    <h3>Store Availability</h3>
+                    <label class="ks-filter-option">
+                        <span>
+                            <input type="checkbox" checked="@FilterBySelectedStore" @onchange="ToggleStoreFilterAsync" />
+                            Stocked at @Session.SelectedStore.City
+                        </span>
+                    </label>
+                </div>
+            }
+
+            <div class="ks-filter-mobile-foot">
+                @if (HasAnyFilter)
+                {
+                    <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="ResetFiltersAsync">Clear All</button>
+                }
+                <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" style="flex:1;" @onclick="() => ShowMobileFilters = false">
+                    View @Results.Count @(Results.Count == 1 ? "Style" : "Styles")
+                </button>
+            </div>
+
+            @if (HasAnyFilter)
+            {
+                <button type="button" class="ks-btn ks-btn-sm ks-btn-outline ks-btn-full ks-desktop-clear-btn" @onclick="ResetFiltersAsync">
+                    Clear All Filters
+                </button>
+            }
+        </aside>
+
+        <!-- Right Catalog Results -->
+        <main>
+            <div class="ks-plp-toolbar">
+                <div class="ks-plp-count">
+                    Showing <strong>@Results.Count</strong> @(Results.Count == 1 ? "style" : "styles")
+                    @if (FilterBySelectedStore && Session.SelectedStore is not null)
+                    {
+                        <span> · Available at @Session.SelectedStore.Name</span>
+                    }
+                </div>
+                <div class="ks-plp-sort ks-desktop-sort">
+                    <label for="ks-sort">Sort by</label>
+                    <select id="ks-sort" value="@SortBy" @onchange="OnSortChangedAsync">
+                        <option value="featured">Featured Edit</option>
+                        <option value="newest">New Arrivals</option>
+                        <option value="price-asc">Price: Low to High</option>
+                        <option value="price-desc">Price: High to Low</option>
+                    </select>
+                </div>
+            </div>
+
+            @if (HasAnyFilter)
+            {
+                <div class="ks-active-chips">
+                    @if (!string.IsNullOrWhiteSpace(Query))
+                    {
+                        <button type="button" class="ks-chip" @onclick="ClearQueryAsync">Search: “@Query” ×</button>
+                    }
+                    @if (OnlyNewArrivals)
+                    {
+                        <button type="button" class="ks-chip" @onclick="ClearNewAsync">New Arrivals ×</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(OwnershipType))
+                    {
+                        <button type="button" class="ks-chip" @onclick="() => SetOwnershipAsync(null)">@(OwnershipType == "OwnBrand" ? "House of Kapson" : "Global Partner Houses") ×</button>
+                    }
+                    @foreach (var slug in SelectedBrands.ToList())
+                    {
+                        var s = slug;
+                        var bName = AllBrands.FirstOrDefault(b => b.Slug == s)?.BrandName ?? s;
+                        <button type="button" class="ks-chip" @onclick="() => ToggleBrandAsync(s, false)">@bName ×</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Gender))
+                    {
+                        <button type="button" class="ks-chip" @onclick="() => SetGenderAsync(null)">@Gender ×</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Category))
+                    {
+                        <button type="button" class="ks-chip" @onclick="() => SetCategoryAsync(null)">@Category ×</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(SelectedSize))
+                    {
+                        <button type="button" class="ks-chip" @onclick="() => ToggleSizeAsync(SelectedSize!)">Size: @SelectedSize ×</button>
+                    }
+                    @if (PriceBucket != "all")
+                    {
+                        <button type="button" class="ks-chip" @onclick='() => SetPriceBucketAsync("all")'>Price Filter ×</button>
+                    }
+                </div>
+            }
+
+            @if (Results.Count == 0)
+            {
+                <div class="ks-empty">
+                    <h3>No styles match your selection</h3>
+                    <p>Try broadening your filters or clearing a brand or size selection to explore the full collection.</p>
+                    <button type="button" class="ks-btn ks-btn-dark" @onclick="ResetFiltersAsync">Reset All Filters</button>
+                </div>
+            }
+            else
+            {
+                <div class="ks-grid-3">
+                    @foreach (var product in Results)
+                    {
+                        <ProductCard Product="product" ShowHouseLabel="true" />
+                    }
+                </div>
+            }
+        </main>
+    </div>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? QueryParam { get; set; }
+    [SupplyParameterFromQuery(Name = "brand")] public string? BrandParam { get; set; }
+    [SupplyParameterFromQuery(Name = "ownership")] public string? OwnershipParam { get; set; }
+    [SupplyParameterFromQuery(Name = "dept")] public string? DeptParam { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] public string? CategoryParam { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] public bool? NewParam { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? SortParam { get; set; }
+
+    private IReadOnlyList<BrandStorefrontDto> AllBrands { get; set; } = [];
+    private List<BrandStorefrontDto> PartnerBrands => AllBrands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "ThirdParty").ToList();
+    private List<BrandStorefrontDto> HouseBrands => AllBrands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "OwnBrand").ToList();
+    private IReadOnlyList<CatalogProductDto> Results { get; set; } = [];
+    private bool ShowMobileFilters { get; set; }
+
+    private static readonly string[] Categories = ["Shirts", "Tailoring", "Outerwear", "Trousers", "Denim", "Knitwear", "T-Shirts", "Footwear", "Activewear", "Occasion"];
+    private static readonly string[] SizeChoices = ["XS", "S", "M", "L", "XL", "30", "32", "34", "38", "40", "42", "UK8", "UK9", "6Y", "8Y"];
+
+    private string? Query { get; set; }
+    private string? OwnershipType { get; set; }
+    private HashSet<string> SelectedBrands { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private string? Gender { get; set; }
+    private string? Category { get; set; }
+    private string? SelectedSize { get; set; }
+    private string PriceBucket { get; set; } = "all";
+    private bool OnlyNewArrivals { get; set; }
+    private bool FilterBySelectedStore { get; set; } = true;
+    private string SortBy { get; set; } = "featured";
+
+    private int ActiveFilterCount =>
+        (!string.IsNullOrWhiteSpace(Query) ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(OwnershipType) ? 1 : 0) +
+        SelectedBrands.Count +
+        (!string.IsNullOrWhiteSpace(Gender) ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(Category) ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(SelectedSize) ? 1 : 0) +
+        (PriceBucket != "all" ? 1 : 0) +
+        (OnlyNewArrivals ? 1 : 0);
+
+    private bool HasAnyFilter => ActiveFilterCount > 0;
+
+    private string? ActiveNavKey =>
+        OnlyNewArrivals ? "new" :
+        string.Equals(Gender, "Men", StringComparison.OrdinalIgnoreCase) ? "men" :
+        string.Equals(Gender, "Women", StringComparison.OrdinalIgnoreCase) ? "women" :
+        string.Equals(Gender, "Kids", StringComparison.OrdinalIgnoreCase) ? "kids" : null;
+
+    private string PageHeading
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Query)) return $"Search: “{Query}”";
+            if (OnlyNewArrivals) return "New Arrivals";
+            if (OwnershipType == "ThirdParty") return "Global Partner Houses";
+            if (OwnershipType == "OwnBrand") return "House of Kapson";
+            if (!string.IsNullOrWhiteSpace(Category)) return Category;
+            if (!string.IsNullOrWhiteSpace(Gender)) return Gender switch { "Men" => "Menswear", "Women" => "Womenswear", "Kids" => "Junior & Kids", _ => Gender };
+            return "All Collections";
+        }
+    }
+
+    private string PageSubtitle =>
+        OwnershipType == "ThirdParty"
+            ? "Authorized seasonal collections from Tommy Hilfiger, Calvin Klein, Levi's, and Puma."
+            : OwnershipType == "OwnBrand"
+                ? "Signature menswear, womenswear, and junior labels designed in-house by Kapson."
+                : "Filter across global partner boutiques and House of Kapson private labels by department, category, size, and store availability.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AllBrands.Count == 0)
+            AllBrands = await StorefrontService.GetPublishedBrandsAsync();
+
+        Query = QueryParam;
+        OwnershipType = string.IsNullOrWhiteSpace(OwnershipParam) ? null : OwnershipParam;
+        Gender = string.IsNullOrWhiteSpace(DeptParam) ? null : DeptParam;
+        Category = string.IsNullOrWhiteSpace(CategoryParam) ? null : CategoryParam;
+        OnlyNewArrivals = NewParam == true;
+        SortBy = string.IsNullOrWhiteSpace(SortParam) ? (OnlyNewArrivals ? "newest" : "featured") : SortParam;
+
+        SelectedBrands.Clear();
+        if (!string.IsNullOrWhiteSpace(BrandParam))
+            SelectedBrands.Add(BrandParam);
+
+        await ApplyFiltersAsync();
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        decimal? minPrice = PriceBucket switch { "4to8" => 4000m, "o8000" => 8000m, _ => null };
+        decimal? maxPrice = PriceBucket switch { "u4000" => 4000m, "4to8" => 8000m, _ => null };
+
+        Results = await StorefrontService.SearchCatalogAsync(new CatalogSearchRequest
+        {
+            Query = Query,
+            OwnershipType = OwnershipType,
+            BrandSlugs = SelectedBrands.Count > 0 ? SelectedBrands.ToList() : null,
+            Gender = Gender,
+            Category = Category,
+            Size = SelectedSize,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            StoreCode = FilterBySelectedStore ? Session.SelectedStore?.StoreCode : null,
+            OnlyNewArrivals = OnlyNewArrivals,
+            SortBy = SortBy
+        });
+    }
+
+    private Task SetOwnershipAsync(string? value) { OwnershipType = value; return ApplyFiltersAsync(); }
+    private Task SetGenderAsync(string? value) { Gender = value; return ApplyFiltersAsync(); }
+    private Task SetCategoryAsync(string? value) { Category = value; return ApplyFiltersAsync(); }
+    private Task SetPriceBucketAsync(string bucket) { PriceBucket = bucket; return ApplyFiltersAsync(); }
+    private Task ClearQueryAsync() { Query = null; return ApplyFiltersAsync(); }
+    private Task ClearNewAsync() { OnlyNewArrivals = false; return ApplyFiltersAsync(); }
+
+    private Task ToggleBrandAsync(string slug, bool selected)
+    {
+        if (selected) SelectedBrands.Add(slug);
+        else SelectedBrands.Remove(slug);
+        return ApplyFiltersAsync();
+    }
+
+    private Task ToggleSizeAsync(string size)
+    {
+        SelectedSize = string.Equals(SelectedSize, size, StringComparison.OrdinalIgnoreCase) ? null : size;
+        return ApplyFiltersAsync();
+    }
+
+    private Task ToggleStoreFilterAsync(ChangeEventArgs e)
+    {
+        FilterBySelectedStore = e.Value is true;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnSortChangedAsync(ChangeEventArgs e)
+    {
+        SortBy = e.Value?.ToString() ?? "featured";
+        return ApplyFiltersAsync();
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        Query = null;
+        OwnershipType = null;
+        SelectedBrands.Clear();
+        Gender = null;
+        Category = null;
+        SelectedSize = null;
+        PriceBucket = "all";
+        OnlyNewArrivals = false;
+        SortBy = "featured";
+        return ApplyFiltersAsync();
+    }
+}
+

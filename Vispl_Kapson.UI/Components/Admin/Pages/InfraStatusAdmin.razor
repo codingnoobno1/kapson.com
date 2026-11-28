@@ -1,0 +1,72 @@
+﻿@page "/kapmanage/admin/infra"
+@page "/admin/infra"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+@inject IInfraDiagnosticsManager DiagnosticsManager
+
+<PageTitle>4-DB &amp; Vispl_Kapson Architecture | Kapson Admin</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="infra" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">VISPL_KAPSON N-TIER ARCHITECTURE · 4-DB SEPARATION</span>
+                <h1>4-DB Separation &amp; Scalability Status</h1>
+                <p>Live diagnostics across the physically isolated Customer vs. Enterprise databases, Vispl_Kapson 16-project layered topology, Redis/Memory cache provider, DB-gated Mobile API switches, and Kubernetes/VMSS readiness probes.</p>
+            </div>
+            <div class="admin-heading-actions">
+                <a class="admin-button secondary" href="/health/live" target="_blank">/health/live ↗</a>
+                <a class="admin-button primary" href="/health/ready" target="_blank">/health/ready ↗</a>
+            </div>
+        </div>
+
+        @if (Diag is not null)
+        {
+            <div class="infra-kpi-grid">
+                <div class="infra-kpi"><small>Zone B · EnterpriseAuthDb</small><strong>@Diag.EnterpriseUserCount users</strong><em class="@(Diag.EnterpriseAuthDbHealthy ? "ok" : "warn")">@(Diag.EnterpriseAuthDbHealthy ? "Connected" : "Unreachable")</em></div>
+                <div class="infra-kpi"><small>Zone A · CustomerAuthDb</small><strong>@Diag.CustomerUserCount shoppers</strong><em class="@(Diag.CustomerAuthDbHealthy ? "ok" : "warn")">@(Diag.CustomerAuthDbHealthy ? "Connected (Isolated)" : "Unreachable")</em></div>
+                <div class="infra-kpi"><small>Zone A · StorefrontDb</small><strong>@Diag.BrandStorefrontCount brands · @Diag.ActiveStoreCount stores</strong><em class="@(Diag.StorefrontDbHealthy ? "ok" : "warn")">@(Diag.StorefrontDbHealthy ? "Connected (Isolated)" : "Unreachable")</em></div>
+                <div class="infra-kpi"><small>Zone B · ErpDb (16 Portals)</small><strong>All ERP Schemas</strong><em class="@(Diag.ErpDbHealthy ? "ok" : "warn")">@(Diag.ErpDbHealthy ? "Connected" : "Unreachable")</em></div>
+            </div>
+
+            <div class="admin-tenant-layout">
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>PREP</span><h2>Scalability &amp; Auth Layer Switches</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <tbody>
+                                <tr><td><strong>Solution Format</strong></td><td><code>Vispl_Kapson.sln</code> (16 canonical Vispl N-tier projects)</td></tr>
+                                <tr><td><strong>Dedicated Auth Layer</strong></td><td><code>Vispl_Kapson.Identity</code> (2-DB Separation + Separate JWT Signing Keys)</td></tr>
+                                <tr><td><strong>Cache Provider</strong></td><td><code>@Diag.CacheProvider</code></td></tr>
+                                <tr><td><strong>Kubernetes Layer Prep</strong></td><td><code>infra/azure/modules/scale-aks.bicep</code> + <code>infra/k8s/helm/</code></td></tr>
+                                <tr><td><strong>VM Scale Set (VMSS)</strong></td><td><code>infra/azure/modules/scale-vmss.bicep</code> + stateless cookies</td></tr>
+                                <tr><td><strong>Management Routing</strong></td><td><code>@Diag.ManagementEntryUrl</code> (changeable anytime)</td></tr>
+                                <tr><td><strong>Environment</strong></td><td><code>@Diag.EnvironmentName</code></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>LAYERS</span><h2>Vispl_Kapson Fundamental Layers</h2></div></div>
+                    <ul style="line-height:1.85;color:#45516a;font-size:.84rem;padding-left:18px;margin:0;">
+                        <li><code>Vispl_Kapson.Identity</code> — Dedicated 2-DB Auth &amp; 16-Portal RBAC Layer</li>
+                        <li><code>Vispl_Kapson.VO</code> &amp; <code>Vispl_Kapson.Contracts</code> — Domain VOs &amp; DTOs</li>
+                        <li><code>Vispl_Kapson.DL.ITF</code> &amp; <code>Vispl_Kapson.DL</code> — 4-DB Persistence &amp; Redis Prep</li>
+                        <li><code>Vispl_Kapson.BM.ITF</code> &amp; <code>Vispl_Kapson.BM</code> — Business Rules (PSPD, IST, TCS, PM-04)</li>
+                        <li><code>Vispl_Kapson.Composition</code> — Single Modular Monolith DI Composition Root</li>
+                        <li><code>Vispl_Kapson.UIVM</code>, <code>Vispl_Kapson.UI</code>, <code>Vispl_Kapson.Resx</code> — Presentation &amp; Localization</li>
+                        <li><code>Vispl_Kapson.Api</code>, <code>Vispl_Kapson.Mobile.Client</code>, <code>Vispl_Kapson.Worker</code>, <code>Vispl_Kapson.Host</code></li>
+                    </ul>
+                </section>
+            </div>
+        }
+    </main>
+</div>
+
+@code {
+    private InfraDiagnosticsDto? Diag;
+
+    protected override async Task OnInitializedAsync() =>
+        Diag = await DiagnosticsManager.GetDiagnosticsAsync();
+}

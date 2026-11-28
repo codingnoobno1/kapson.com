@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kapson-platform-host
+spec:
+  replicas: {{ .Values.replicaCount.storefront }}
+  selector:
+    matchLabels:
+      app: kapson-platform-host
+  template:
+    metadata:
+      labels:
+        app: kapson-platform-host
+    spec:
+      containers:
+        - name: host
+          image: ghcr.io/codingnoobno1/kapson-platform:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+            - name: Database__InitializeOnStartup
+              value: "false"
+            - name: Caching__Provider
+              value: "{{ .Values.caching.provider }}"
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.livenessPath }}
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readinessPath }}
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10

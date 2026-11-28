@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kapson-platform
+description: Kubernetes Helm chart prep for Kapson Unified Retail Platform (kapson.com + /kapmanage + Mobile APIs)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

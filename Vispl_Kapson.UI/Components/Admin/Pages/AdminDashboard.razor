@@ -1,0 +1,32 @@
+@page "/kapmanage/admin/dashboard"
+@page "/admin/dashboard"
+@attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
+
+<PageTitle>Platform Admin | Kapson Unified Platform</PageTitle>
+
+<div class="admin-app">
+    <AdminNav ActivePage="dashboard" />
+    <main class="admin-page">
+        <div class="admin-page-heading">
+            <div>
+                <span class="admin-kicker">VERTEX CONTROL PLANE · REUSED &amp; ENHANCED FROM KAPSON HRMS</span>
+                <h1>Kapson Platform Admin</h1>
+                <p>Configure tenants, changeable management domains, dynamic brand storefronts (KapKids, Kap Men, Tommy Hilfiger, Puma), nearby stores, strict 9-portal RBAC, DB-driven Mobile API switches and 4-DB scalability status.</p>
+            </div>
+            <a class="admin-button primary" href="/kapmanage">Open /kapmanage Hub →</a>
+        </div>
+
+        <div class="admin-module-grid admin-module-grid-wide">
+            <a href="/kapmanage/admin/tenants"><span>01</span><h2>Clients, Domains &amp; Mobile APIs</h2><p>Primary domain, changeable /kapmanage host, portal licences, DB Mobile API switches and non-name username policy.</p></a>
+            <a href="/kapmanage/admin/brands"><span>02</span><h2>Dynamic Brand Storefronts</h2><p>Create and customize KapKids, Kap Men, Tommy Hilfiger, Puma themes, colours, hero copy and custom brand domains.</p></a>
+            <a href="/kapmanage/admin/stores"><span>03</span><h2>Nearby Stores &amp; Dark Stores</h2><p>Retail store directory, pincodes, geo-coordinates, stocked brands and KAPSONS NOW 30-min flags.</p></a>
+            <a href="/kapmanage/admin/accounts"><span>04</span><h2>Enterprise &amp; Partner Accounts</h2><p>Provision non-name accounts across ERP, HR, Ops, POS, Vendor and Assets with store/brand scopes &amp; mobile access.</p></a>
+            <a href="/kapmanage/admin/roles"><span>05</span><h2>Roles &amp; RBAC Matrix</h2><p>Protected system roles and custom permission bundles across all enterprise &amp; B2B portals.</p></a>
+            <a href="/kapmanage/admin/audit"><span>06</span><h2>Security Audit Log</h2><p>Immutable log of account creation, role edits, mobile API grants and tenant policy changes.</p></a>
+            <a href="/kapmanage/admin/infra"><span>07</span><h2>4-DB &amp; Scalability Prep</h2><p>Live status of 2-Zone / 4-DB separation, Memory/Redis cache prep, Kubernetes &amp; VMSS readiness probes.</p></a>
+            <a href="/careers" target="_blank"><span>08</span><h2>Careers Microsite ↗</h2><p>Preview kapson.com/careers integrated with the kapson_hrms hiring &amp; onboarding pipeline.</p></a>
+            <a href="/" target="_blank"><span>09</span><h2>Live kapson.com Storefront ↗</h2><p>Verify dynamic brand switching, nearby-store selection and isolated Customer Account login.</p></a>
+        </div>
+    </main>
+</div>
+

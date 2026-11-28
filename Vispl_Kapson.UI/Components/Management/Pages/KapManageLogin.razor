@@ -1,0 +1,145 @@
+@page "/kapmanage/login"
+@page "/admin"
+@inject AuthenticationStateProvider AuthState
+@inject IHostEnvironment Environment
+
+<PageTitle>Sign In | Kapson Management (/kapmanage)</PageTitle>
+
+<main class="vertex-login-shell">
+    <div class="vertex-login-frame">
+        <section class="vertex-login-intro">
+            <div class="vertex-login-shape shape-one"></div>
+            <div class="vertex-login-shape shape-two"></div>
+            <div class="vertex-login-intro-content">
+                <div class="vertex-login-brand">
+                    <span class="vertex-hr-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <div>
+                        <strong><b>KAPSON</b> Management</strong>
+                        <small>Unified Retail ERP · VISPL FinSys · HRMS · Dynamic Storefront Control</small>
+                    </div>
+                </div>
+
+                <div class="vertex-login-welcome">
+                    <h1><strong>One Secure Gate.</strong><span>16 Strict RBAC Portals.</span></h1>
+                    <p>Sign in once to access only the portals and organizational scopes authorized for your role — Director/CXO, Retail ERP, Finance/FinSys, WMS &amp; Production, Store Ops, Visual Merchandising, Store Projects, POS, Marketing &amp; Loyalty, Brand Partner, Fixed Assets, Security &amp; IT, Compliance &amp; QC, HR, and ESS.</p>
+                    <ul>
+                        <li><span aria-hidden="true">⌘</span>2-DB Auth Separation (EnterpriseAuthDb ≠ CustomerAuthDb)</li>
+                        <li><span aria-hidden="true">◇</span>Non-name User ID enforcement (§4.4) + Live RBAC claims</li>
+                        <li><span aria-hidden="true">↗</span>Domain-changeable entry (/kapmanage → manage.kapson.com)</li>
+                    </ul>
+                </div>
+
+                <div class="vertex-login-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>
+        </section>
+
+        <section class="vertex-login-access">
+            @if (IsEnterpriseAuthenticated)
+            {
+                <div class="vertex-login-form">
+                    <span class="vertex-login-kicker">ACTIVE ENTERPRISE SESSION</span>
+                    <h2>Welcome back, @SignedInName</h2>
+                    <p>Signed in to the <strong>@SignedInPortal</strong> portal.</p>
+                    <span class="vertex-login-rule"></span>
+                    <a class="vertex-signin-button" href="@(MustChangePassword ? "/kapmanage/change-password" : "/kapmanage")">
+                        @(MustChangePassword ? "Set Private Password" : "Open /kapmanage Portal Hub")
+                    </a>
+                    <form method="post" action="/identity/kapmanage/logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="admin-button secondary" style="width:100%;">Sign out and switch account</button>
+                    </form>
+                </div>
+            }
+            else
+            {
+                <form class="vertex-login-form" method="post" action="/identity/kapmanage/login">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                    <span class="vertex-login-kicker">ENTERPRISE &amp; VENDOR AUTHENTICATION</span>
+                    <h2>Sign in to /kapmanage</h2>
+                    <p>Enter your opaque Kapson Enterprise User ID (non-name policy §4.4).</p>
+                    <span class="vertex-login-rule"></span>
+
+                    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                    {
+                        <div class="vertex-login-error">@ErrorMessage</div>
+                    }
+
+                    <label>
+                        <span>Enterprise / Partner User ID</span>
+                        <span class="vertex-input-wrap">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
+                            <input name="userName" autocomplete="username" placeholder="KPS-ADM-0001" required autofocus />
+                        </span>
+                    </label>
+                    <label>
+                        <span>Password</span>
+                        <span class="vertex-input-wrap">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0110 0v3M5 10h14v10H5zM12 14v3" /></svg>
+                            <input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+                        </span>
+                    </label>
+
+                    <div class="vertex-login-session">
+                        <span><i></i>Protected SQL-backed Enterprise Identity</span>
+                        <small>8-hour sliding session</small>
+                    </div>
+                    <button class="vertex-signin-button" type="submit">Sign in to Kapson Management →</button>
+
+                    @if (Environment.IsDevelopment())
+                    {
+                        <div class="vertex-login-help">
+                            <strong>Dev RBAC Test Accounts</strong> (Admin: <code>Admin@1234</code> · All other portals: <code>Kapson@2026!</code>):<br />
+                            <code>KPS-ADM-0001</code> (Platform) · <code>KPS-DIR-0701</code> (Director) · <code>KPS-ERP-0101</code> (ERP) ·
+                            <code>KPS-FIN-0801</code> (Finance) · <code>KPS-SCM-0901</code> (WMS/Prod) · <code>KPS-OPS-0201</code> (Ops) ·
+                            <code>KPS-VM-1001</code> (VM/PSPD) · <code>KPS-PRJ-1101</code> (Projects) · <code>KPS-POS-0301</code> (POS) ·
+                            <code>KPS-MKT-1201</code> (Marketing) · <code>KPS-VND-0401</code> (Vendor) · <code>KPS-AST-0501</code> (Assets) ·
+                            <code>KPS-SEC-1301</code> (Security/IT) · <code>KPS-CMP-1401</code> (Compliance) · <code>KPS-HR-0601</code> (HR) ·
+                            <code>KPS-EMP-1501</code> (ESS)
+                        </div>
+                    }
+                    <div class="vertex-login-legal">
+                        <a href="/">← Return to kapson.com Storefront</a> · Protected by 2-Zone Auth Separation
+                    </div>
+                </form>
+            }
+
+            <footer class="vertex-powered-by">
+                <span>Powered by</span>
+                <strong>Vertex Infosoft · KAPSONS</strong>
+                <small>© @DateTime.UtcNow.Year All rights reserved.</small>
+            </footer>
+        </section>
+    </div>
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+    private bool IsEnterpriseAuthenticated;
+    private bool MustChangePassword;
+    private string SignedInName = string.Empty;
+    private string SignedInPortal = string.Empty;
+
+    private string? ErrorMessage => Error switch
+    {
+        "invalid" => "The Enterprise User ID or password is incorrect.",
+        "locked" => "This account is temporarily locked after repeated failed attempts.",
+        "disabled" => "Your portal is currently disabled by Platform Administration.",
+        _ => null
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.Identity?.IsAuthenticated == true && user.HasClaim("auth_zone", "enterprise"))
+        {
+            IsEnterpriseAuthenticated = true;
+            MustChangePassword = user.HasClaim("must_change_password", "true");
+            SignedInName = user.FindFirst("display_name")?.Value ?? user.Identity.Name ?? "User";
+            SignedInPortal = user.FindFirst("account_portal")?.Value ?? "Enterprise";
+        }
+    }
+}
+

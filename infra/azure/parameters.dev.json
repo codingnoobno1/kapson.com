@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "dev" },
+    "appServiceSkuName": { "value": "B1" },
+    "appServiceSkuTier": { "value": "Basic" },
+    "sqlDatabaseSkuName": { "value": "Basic" },
+    "sqlDatabaseSkuTier": { "value": "Basic" },
+    "sqlAdminLogin": { "value": "kapsonadmin" },
+    "seedDemoAccounts": { "value": true },
+    "enableRedis": { "value": false },
+    "enableAks": { "value": false },
+    "enableVmss": { "value": false },
+    "enableFrontDoor": { "value": false }
+  }
+}

@@ -1,0 +1,23 @@
+# Production Scale-Out Values (Millions of Users & Orders — Prep Template)
+# Activate when moving from single-host dev/pilot to Kubernetes cluster.
+replicaCount:
+  storefront: 4
+  enterprise: 2
+autoscaling:
+  enabled: true
+  minReplicas: 4
+  maxReplicas: 50
+  targetCPUUtilizationPercentage: 65
+caching:
+  provider: "Redis"
+  enableSignalRBackplane: true
+  enableDistributedRateLimiting: true
+database:
+  initializeOnStartup: false   # Run migrations via K8s pre-upgrade Job, never per-pod
+ingress:
+  storefrontHost: "kapson.com"
+  managementHost: "manage.kapson.com"
+  apiHost: "api.kapson.com"
+probes:
+  livenessPath: "/health/live"
+  readinessPath: "/health/ready"

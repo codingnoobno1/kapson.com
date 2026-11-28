@@ -1,0 +1,55 @@
+<article class="ks-card">
+    <a class="ks-card-media" href="/product/@Product.SkuCode" aria-label="@Product.ProductName">
+        <img src="@Product.ImageUrl" alt="@Product.BrandName @Product.ProductName" loading="lazy" />
+        @if (Product.DiscountPercent > 0)
+        {
+            <span class="ks-card-tag sale">-@Product.DiscountPercent%</span>
+        }
+        else if (!string.IsNullOrWhiteSpace(Product.BadgeText))
+        {
+            <span class="ks-card-tag">@Product.BadgeText</span>
+        }
+        <div class="ks-card-quick-sizes">
+            @foreach (var size in Sizes)
+            {
+                <span>@size</span>
+            }
+        </div>
+    </a>
+
+    <div class="ks-card-brand-row">
+        <a class="ks-card-brand" href="/b/@Product.BrandSlug">@Product.BrandName</a>
+        @if (ShowHouseLabel)
+        {
+            <span class="ks-card-house-flag">
+                @(string.Equals(Product.OwnershipType, "OwnBrand", StringComparison.OrdinalIgnoreCase) ? "House Label" : "Partner")
+            </span>
+        }
+    </div>
+
+    <h3 class="ks-card-title">
+        <a href="/product/@Product.SkuCode">@Product.ProductName</a>
+    </h3>
+
+    <div class="ks-card-price-row">
+        <span class="ks-card-price">₹@Product.SellingPrice.ToString("N0")</span>
+        @if (Product.Mrp > Product.SellingPrice)
+        {
+            <span class="ks-card-mrp">₹@Product.Mrp.ToString("N0")</span>
+        }
+    </div>
+
+    <div class="ks-card-colour">
+        <span class="ks-colour-dot" style="background:@Product.ColourHex;"></span>
+        <span>@Product.ColourName</span>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public required CatalogProductDto Product { get; set; }
+    [Parameter] public bool ShowHouseLabel { get; set; }
+
+    private string[] Sizes => Product.AvailableSizes
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+

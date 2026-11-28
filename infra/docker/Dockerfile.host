@@ -1,0 +1,14 @@
+# Multi-stage stateless container build for Kapson Unified Platform
+# Prepared for Kubernetes (AKS/EKS) and containerized scale-out; not required on Day-1 local dev.
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish Vispl_Kapson.Host/Vispl_Kapson.Host.csproj -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+EXPOSE 8080
+ENV ASPNETCORE_URLS=http://+:8080
+COPY --from=build /app/publish .
+HEALTHCHECK --interval=30s --timeout=5s CMD curl -f http://localhost:8080/health/live || exit 1
+ENTRYPOINT ["dotnet", "Vispl_Kapson.Host.dll"]

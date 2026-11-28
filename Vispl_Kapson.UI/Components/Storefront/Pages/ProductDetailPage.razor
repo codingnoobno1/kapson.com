@@ -1,0 +1,359 @@
+@page "/product/{SkuCode}"
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+@inject NavigationManager Nav
+
+<PageTitle>@(Detail is null ? "Product" : $"{Detail.Product.BrandName} {Detail.Product.ProductName}") | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveBrand="Detail?.Brand" />
+
+    @if (Detail is null)
+    {
+        <main class="ks-wrap" style="padding:96px 0;">
+            <div class="ks-empty">
+                <h3>Style Unavailable</h3>
+                <p>We could not locate this item in our active collection. Explore similar styles across our catalog.</p>
+                <a class="ks-btn ks-btn-dark" href="/search">Browse Catalog</a>
+            </div>
+        </main>
+    }
+    else
+    {
+        var item = Detail.Product;
+        <div class="ks-wrap" style="padding-top:24px;">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <a href="/search?ownership=@item.OwnershipType">@(item.OwnershipType == "OwnBrand" ? "House of Kapson" : "Partner Houses")</a>
+                <span>/</span>
+                <a href="/b/@item.BrandSlug">@item.BrandName</a>
+                <span>/</span>
+                <span>@item.Category</span>
+            </nav>
+        </div>
+
+        <section class="ks-wrap ks-pdp-grid">
+            <!-- Left: Editorial 3:4 Studio Gallery -->
+            <div class="ks-pdp-gallery">
+                <div class="ks-pdp-main-img">
+                    <img src="@ActiveImageUrl" alt="@item.BrandName @item.ProductName" />
+                </div>
+                @if (GalleryImages.Count > 1)
+                {
+                    <div class="ks-pdp-thumbs">
+                        @foreach (var imgUrl in GalleryImages)
+                        {
+                            var u = imgUrl;
+                            <button type="button" class="ks-pdp-thumb @(ActiveImageUrl == u ? "active" : null)" @onclick="() => ActiveImageUrl = u">
+                                <img src="@u" alt="Alternate view of @item.ProductName" />
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- Right: Clean Structured Product Information -->
+            <div class="ks-pdp-info">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+                    <a class="ks-pdp-brand-link" style="margin:0;" href="/b/@item.BrandSlug">@item.BrandName</a>
+                    <span class="ks-pdp-ownership">
+                        @(item.OwnershipType == "OwnBrand" ? "House of Kapson" : "Authorized Partner")
+                    </span>
+                </div>
+
+                <h1>@item.ProductName</h1>
+
+                <div class="ks-pdp-price-block">
+                    <span class="ks-pdp-price">₹@item.SellingPrice.ToString("N0")</span>
+                    @if (item.Mrp > item.SellingPrice)
+                    {
+                        <span class="ks-pdp-mrp">₹@item.Mrp.ToString("N0")</span>
+                        <span class="ks-pdp-savings">Save @item.DiscountPercent%</span>
+                    }
+                </div>
+                <p class="ks-pdp-tax">Inclusive of all taxes · Style @item.StyleCode · @item.Fit</p>
+
+                <!-- Colourway -->
+                <div class="ks-pdp-block">
+                    <div class="ks-pdp-block-head">
+                        <span>Colour</span>
+                        <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#3f3f42;">@item.ColourName</span>
+                    </div>
+                    <div style="display:inline-flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid #111;">
+                        <span class="ks-colour-dot" style="width:14px;height:14px;background:@item.ColourHex;"></span>
+                        <span style="font-size:.8rem;">@item.ColourName</span>
+                    </div>
+                </div>
+
+                <!-- Size Selection -->
+                <div class="ks-pdp-block">
+                    <div class="ks-pdp-block-head">
+                        <span>Select Size @(string.IsNullOrWhiteSpace(SelectedSize) ? "" : $"— {SelectedSize}")</span>
+                        <button type="button" @onclick="() => ShowSizeGuide = true">Size Guide</button>
+                    </div>
+                    <div class="ks-pdp-sizes">
+                        @foreach (var sz in AvailableSizes)
+                        {
+                            var s = sz;
+                            <button type="button" class="ks-pdp-size-btn @(SelectedSize == s ? "selected" : null)" @onclick="() => SelectSize(s)">
+                                @s
+                            </button>
+                        }
+                    </div>
+                    @if (SizeError)
+                    {
+                        <p style="margin:10px 0 0;color:#9b2432;font-size:.78rem;">Please select a size before adding to your bag.</p>
+                    }
+
+                    <div class="ks-pdp-actions">
+                        <button type="button" class="ks-btn ks-btn-dark ks-btn-full" @onclick="AddToBag">
+                            Add to Bag — ₹@item.SellingPrice.ToString("N0")
+                        </button>
+                        <button type="button" class="ks-btn ks-btn-outline ks-btn-full" @onclick="ReserveInStore">
+                            @(Session.SelectedStore is null
+                                ? "Reserve for Store Pickup (Click & Collect)"
+                                : $"Reserve at {Session.SelectedStore.City} Store")
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(BagConfirmation))
+                    {
+                        <div class="ks-pdp-notice" style="margin-top:14px;">
+                            <span>@BagConfirmation</span>
+                            <a href="/bag" style="font-weight:600;text-decoration:underline;">View Bag →</a>
+                        </div>
+                    }
+                </div>
+
+                <!-- Store Availability Matrix -->
+                <div class="ks-pdp-block">
+                    <div class="ks-pdp-block-head">
+                        <span>In-Store Availability (@InStockStoreCount of @Detail.StoreAvailability.Count Stores)</span>
+                        <button type="button" @onclick="() => ShowAllStores = !ShowAllStores">
+                            @(ShowAllStores ? "Show Less" : "View All Stores")
+                        </button>
+                    </div>
+                    <div class="ks-store-stock-list">
+                        @foreach (var st in VisibleStoreAvailability)
+                        {
+                            <div class="ks-store-stock-row">
+                                <div>
+                                    <strong>@st.StoreName</strong>
+                                    <small>@st.City · @st.OpeningHours @(st.ClickAndCollectEnabled ? "· Click & Collect" : "")</small>
+                                </div>
+                                @if (st.OnHandQty > 0)
+                                {
+                                    <span class="ks-stock-in">In Stock (@st.OnHandQty)</span>
+                                }
+                                else
+                                {
+                                    <span class="ks-stock-out">Online Only</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Editorial Details Accordions -->
+                <div class="ks-accordion">
+                    <details open>
+                        <summary>
+                            <span>Editorial Notes &amp; Fit</span>
+                            <span>+</span>
+                        </summary>
+                        <p>@item.Description</p>
+                        <p style="color:#717176;font-size:.8rem;">Department: @item.Gender · Silhouette: @item.Fit · Category: @item.Category</p>
+                    </details>
+                    <details>
+                        <summary>
+                            <span>Composition &amp; Care</span>
+                            <span>+</span>
+                        </summary>
+                        <p>@item.FabricCare</p>
+                    </details>
+                    <details>
+                        <summary>
+                            <span>Delivery, Click &amp; Collect &amp; Returns</span>
+                            <span>+</span>
+                        </summary>
+                        <p>Complimentary standard shipping on orders above ₹4,999. Complimentary Click &amp; Collect ready within 2 hours at participating Chandigarh, Mohali, Ludhiana, and Jalandhar flagships. Easy 14-day in-store or courier exchange.</p>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- More from Same Brand House -->
+        @if (Detail.MoreFromBrand.Count > 0)
+        {
+            <section class="ks-section ks-section-stone" style="padding:60px 0;">
+                <div class="ks-wrap">
+                    <div class="ks-section-head">
+                        <div>
+                            <span class="ks-kicker">Same Boutique</span>
+                            <h2>More from @item.BrandName</h2>
+                        </div>
+                        <a class="ks-text-action" href="/b/@item.BrandSlug">Enter @item.BrandName Boutique</a>
+                    </div>
+                    <div class="ks-grid-4">
+                        @foreach (var rec in Detail.MoreFromBrand)
+                        {
+                            <ProductCard Product="rec" />
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+
+        <!-- Related Across Houses -->
+        @if (Detail.RelatedStyles.Count > 0)
+        {
+            <section class="ks-section" style="padding:60px 0;">
+                <div class="ks-wrap">
+                    <div class="ks-section-head">
+                        <div>
+                            <span class="ks-kicker">Curated Pairing</span>
+                            <h2>You May Also Like</h2>
+                        </div>
+                        <a class="ks-text-action" href="/search?dept=@item.Gender">Explore @item.Gender</a>
+                    </div>
+                    <div class="ks-grid-4">
+                        @foreach (var rec in Detail.RelatedStyles)
+                        {
+                            <ProductCard Product="rec" ShowHouseLabel="true" />
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        <!-- Mobile Sticky Bottom Purchase Bar (visible <= 768px) -->
+        <div class="ks-pdp-sticky-bar">
+            <div>
+                <small style="display:block;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:#717176;">@item.BrandName</small>
+                <strong style="font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums;">₹@item.SellingPrice.ToString("N0")</strong>
+            </div>
+            <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" style="min-height:44px;padding:0 22px;" @onclick="AddToBag">
+                Add to Bag @(string.IsNullOrWhiteSpace(SelectedSize) ? "" : $"({SelectedSize})")
+            </button>
+        </div>
+    }
+
+    <StorefrontFooter ActiveBrand="Detail?.Brand" />
+</div>
+
+@if (ShowSizeGuide)
+{
+    <div class="ks-modal-overlay" @onclick="() => ShowSizeGuide = false">
+        <div class="ks-drawer" @onclick:stopPropagation="true">
+            <div class="ks-drawer-head">
+                <div>
+                    <span class="ks-kicker">Fit &amp; Measurements</span>
+                    <h2>Kapson Size Guide</h2>
+                </div>
+                <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="() => ShowSizeGuide = false">Close</button>
+            </div>
+            <p style="font-size:.85rem;color:#555;line-height:1.65;margin:0;">
+                Measurements below represent standard body dimensions in inches. Tailored pieces follow a clean architectural cut; size up for a more relaxed drape.
+            </p>
+            <div class="ks-table-scroll">
+            <table style="width:100%;border-collapse:collapse;font-size:.82rem;min-width:300px;">
+                <thead>
+                    <tr style="border-bottom:1px solid #111;text-align:left;">
+                        <th style="padding:10px 8px;">Size</th>
+                        <th style="padding:10px 8px;">Chest (in)</th>
+                        <th style="padding:10px 8px;">Waist (in)</th>
+                        <th style="padding:10px 8px;">EU / Collar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr style="border-bottom:1px solid #e7e5e0;"><td style="padding:10px 8px;">XS / 36</td><td style="padding:10px 8px;">34–36</td><td style="padding:10px 8px;">28–29</td><td style="padding:10px 8px;">36 / 38</td></tr>
+                    <tr style="border-bottom:1px solid #e7e5e0;"><td style="padding:10px 8px;">S / 38</td><td style="padding:10px 8px;">36–38</td><td style="padding:10px 8px;">30–31</td><td style="padding:10px 8px;">38 / 39</td></tr>
+                    <tr style="border-bottom:1px solid #e7e5e0;"><td style="padding:10px 8px;">M / 40</td><td style="padding:10px 8px;">39–40</td><td style="padding:10px 8px;">32–33</td><td style="padding:10px 8px;">40 / 40</td></tr>
+                    <tr style="border-bottom:1px solid #e7e5e0;"><td style="padding:10px 8px;">L / 42</td><td style="padding:10px 8px;">41–42</td><td style="padding:10px 8px;">34–35</td><td style="padding:10px 8px;">42 / 41</td></tr>
+                    <tr style="border-bottom:1px solid #e7e5e0;"><td style="padding:10px 8px;">XL / 44</td><td style="padding:10px 8px;">43–45</td><td style="padding:10px 8px;">36–38</td><td style="padding:10px 8px;">44 / 42</td></tr>
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string SkuCode { get; set; } = string.Empty;
+
+    private ProductDetailDto? Detail { get; set; }
+    private string ActiveImageUrl { get; set; } = string.Empty;
+    private string? SelectedSize { get; set; }
+    private bool SizeError { get; set; }
+    private string? BagConfirmation { get; set; }
+    private bool ShowAllStores { get; set; }
+    private bool ShowSizeGuide { get; set; }
+
+    private string[] AvailableSizes => Detail is null
+        ? []
+        : Detail.Product.AvailableSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private List<string> GalleryImages
+    {
+        get
+        {
+            if (Detail is null) return [];
+            var imgs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Detail.Product.ImageUrl)) imgs.Add(Detail.Product.ImageUrl);
+            if (!string.IsNullOrWhiteSpace(Detail.Product.SecondaryImageUrl) &&
+                !string.Equals(Detail.Product.SecondaryImageUrl, Detail.Product.ImageUrl, StringComparison.OrdinalIgnoreCase))
+                imgs.Add(Detail.Product.SecondaryImageUrl);
+            return imgs;
+        }
+    }
+
+    private int InStockStoreCount => Detail?.StoreAvailability.Count(s => s.OnHandQty > 0) ?? 0;
+
+    private IEnumerable<ProductStoreStockDto> VisibleStoreAvailability =>
+        Detail is null ? [] : (ShowAllStores ? Detail.StoreAvailability : Detail.StoreAvailability.Take(3));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        BagConfirmation = null;
+        SizeError = false;
+        ShowAllStores = false;
+        Detail = await StorefrontService.GetProductDetailAsync(SkuCode);
+        if (Detail is not null)
+        {
+            ActiveImageUrl = Detail.Product.ImageUrl;
+            SelectedSize = AvailableSizes.FirstOrDefault();
+        }
+    }
+
+    private void SelectSize(string size)
+    {
+        SelectedSize = size;
+        SizeError = false;
+        BagConfirmation = null;
+    }
+
+    private void AddToBag()
+    {
+        if (Detail is null) return;
+        if (string.IsNullOrWhiteSpace(SelectedSize))
+        {
+            SizeError = true;
+            return;
+        }
+        Session.AddToBag(Detail.Product, SelectedSize);
+        BagConfirmation = $"Added {Detail.Product.ProductName} (Size {SelectedSize}) to your bag.";
+    }
+
+    private void ReserveInStore()
+    {
+        if (Detail is null) return;
+        if (string.IsNullOrWhiteSpace(SelectedSize))
+        {
+            SizeError = true;
+            return;
+        }
+        Session.AddToBag(Detail.Product, SelectedSize);
+        Nav.NavigateTo("/bag?fulfillment=StorePickup");
+    }
+}
+

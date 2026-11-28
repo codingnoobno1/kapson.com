@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vispl_Kapson.VO\Vispl_Kapson.VO.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.Contracts\Vispl_Kapson.Contracts.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.DL.ITF\Vispl_Kapson.DL.ITF.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.DL\Vispl_Kapson.DL.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.BM.ITF\Vispl_Kapson.BM.ITF.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.BM\Vispl_Kapson.BM.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.Identity\Vispl_Kapson.Identity.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.Api\Vispl_Kapson.Api.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.Mobile.Client\Vispl_Kapson.Mobile.Client.csproj" />
+    <ProjectReference Include="..\Vispl_Kapson.Composition\Vispl_Kapson.Composition.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

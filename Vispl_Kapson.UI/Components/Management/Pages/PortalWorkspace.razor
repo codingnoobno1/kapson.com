@@ -1,0 +1,913 @@
+﻿@page "/kapmanage/director"
+@page "/kapmanage/erp"
+@page "/kapmanage/finance"
+@page "/kapmanage/scm"
+@page "/kapmanage/ops"
+@page "/kapmanage/vm"
+@page "/kapmanage/projects"
+@page "/kapmanage/pos"
+@page "/kapmanage/marketing"
+@page "/kapmanage/vendor"
+@page "/kapmanage/assets"
+@page "/kapmanage/security"
+@page "/kapmanage/compliance"
+@page "/kapmanage/hr"
+@page "/kapmanage/ess"
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+@inject IEnterprisePortalManager PortalManager
+@inject IStorefrontManager StorefrontManager
+@inject IOptions<PortalRoutingOptions> Routing
+
+<PageTitle>@Title | Vispl_Kapson Management</PageTitle>
+
+<div class="admin-app">
+    <ManageContextBar />
+    <header class="admin-header">
+        <div class="admin-header-bar">
+            <a class="admin-brand" href="/kapmanage">← /kapmanage Hub · @PortalCode</a>
+            <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen">@(MenuOpen ? "Close ✕" : "Menu ☰")</button>
+        </div>
+        <nav class="@(MenuOpen ? "open" : null)">
+            <a href="/kapmanage" @onclick="() => MenuOpen = false">All Portals</a>
+            @if (IsPlatformAdmin)
+            {
+                <a href="/kapmanage/admin/dashboard" @onclick="() => MenuOpen = false">Platform Admin</a>
+            }
+            <a href="/" target="_blank">kapson.com ↗</a>
+        </nav>
+        <div class="admin-user-menu @(MenuOpen ? "open" : null)">
+            <span>@DisplayName</span>
+            <form method="post" action="/identity/kapmanage/logout">
+                <AntiforgeryToken />
+                <button type="submit">Sign out</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="admin-page">
+        @if (!IsAuthorizedForRoute)
+        {
+            <section class="admin-panel admin-empty-state">
+                <span class="admin-kicker">STRICT RBAC ISOLATION</span>
+                <h2>Access Denied for @Title</h2>
+                <p>Your account belongs to the <strong>@UserPortal</strong> portal and cannot enter this workspace.</p>
+                <a class="admin-button primary" href="/kapmanage">Return to Authorized Portals</a>
+            </section>
+        }
+        else if (Snapshot is not null)
+        {
+            <div class="admin-page-heading">
+                <div>
+                    <span class="admin-kicker">@Kicker</span>
+                    <h1>@Title</h1>
+                    <p>@Description</p>
+                </div>
+                @if (RequiredPortal == AccountPortal.Hr)
+                {
+                    <a class="admin-button primary" href="@Routing.Value.HrmsExternalUrl" target="_blank">Launch Live kapson_hrms (:7000) ↗</a>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(ActionNotice))
+            {
+                <div class="admin-alert @ActionNoticeClass">@ActionNotice</div>
+            }
+
+            @* ── 1. DIRECTOR EXECUTIVE & DIGITAL ANALYTICS ─────────────────────── *@
+            @if (RequiredPortal == AccountPortal.Director)
+            {
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>kapson.com Orders</small><strong>@Snapshot.TotalOnlineOrders orders</strong><em class="ok">₹@Snapshot.TotalOnlineRevenue.ToString("N0") revenue</em></div>
+                    <div class="infra-kpi"><small>KAPSONS NOW Dark Stores</small><strong>@Snapshot.DarkStoreCount hubs</strong><em class="ok">30-Min Pilot Active</em></div>
+                    <div class="infra-kpi"><small>Active Brand Houses</small><strong>@Snapshot.TotalPublishedBrands boutiques</strong><em class="ok">@Snapshot.TotalActiveStores stores</em></div>
+                    <div class="infra-kpi"><small>Pending Approvals</small><strong>@(Snapshot.MannequinApprovals.Count(m => m.Status == "Pending") + Snapshot.StoreProjects.Count(p => p.Stage != "Operations Handover")) items</strong><em class="warn">VM + Projects</em></div>
+                </div>
+
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>PROJ</span><h2>New-Store Projects (Director Sign-Off)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Project</th><th>Stage</th><th>AI Score</th><th>Progress</th><th>Action</th></tr></thead>
+                                <tbody>
+                                    @foreach (var prj in Snapshot.StoreProjects)
+                                    {
+                                        <tr>
+                                            <td><strong>@prj.ProposedCity</strong><br /><small>@prj.LocationName</small></td>
+                                            <td>@prj.Stage (Wk @prj.WeekNumber)</td>
+                                            <td><strong>@prj.AiLocationScore/100</strong></td>
+                                            <td>@prj.CompletionPercent%</td>
+                                            <td>
+                                                @if (prj.Stage != "Operations Handover")
+                                                {
+                                                    <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Approve &amp; Advance</button>
+                                                }
+                                                else { <span style="color:#19613e;font-weight:700;">Live</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>PSPD</span><h2>Top Space Productivity (Brand PSPD)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Store</th><th>Brand</th><th>Sq Ft</th><th>Daily Profit</th><th>PSPD</th><th>Grade</th></tr></thead>
+                                <tbody>
+                                    @foreach (var row in Snapshot.PspdAllocations)
+                                    {
+                                        <tr>
+                                            <td>@row.StoreName</td><td><strong>@row.BrandName</strong></td>
+                                            <td>@row.FloorSqFt.ToString("N0")</td><td>₹@row.DailyProfitInr.ToString("N0")</td>
+                                            <td><strong>₹@row.Pspd.ToString("N2")</strong></td><td><code>@row.Grade</code></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 2. RETAIL ERP (PROCUREMENT, MERCHANDISE, GRN & FIFO LOTS) ─────── *@
+            else if (RequiredPortal == AccountPortal.Erp)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>PR-01..10</span><h2>Brand PO ↔ SO Exchange, Tolerance Guard &amp; GRN / FIFO Lots</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>PO / Brand SO</th><th>Brand &amp; Store</th><th>Ordered / Recv</th><th>Rate / MRP</th><th>Lot Code</th><th>Auto TCS</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody>
+                                @foreach (var po in Snapshot.ProcurementOrders)
+                                {
+                                    <tr>
+                                        <td><strong>@po.PoNumber</strong><br /><small>SO: @(po.BrandSoNumber ?? "Pending")</small></td>
+                                        <td>@po.BrandName<br /><small>@po.StoreCode · @po.StyleCode</small></td>
+                                        <td>@po.OrderedQty / <strong>@po.ReceivedQty</strong> @(po.ExceedsTolerance ? "⚠ Over ±" + po.TolerancePercent + "%" : "")</td>
+                                        <td>₹@po.BasicRate.ToString("N0") / ₹@po.Mrp.ToString("N0")</td>
+                                        <td><code>@po.LotCode</code></td>
+                                        <td>₹@po.AutoTcsAmount.ToString("N2")</td>
+                                        <td><strong>@po.Status</strong></td>
+                                        <td>
+                                            @if (po.Status != "GRN Posted")
+                                            {
+                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => PostGrnAsync(po.Id)">
+                                                    @(po.ExceedsTolerance ? "Override & Post GRN" : "Post GRN + TCS")
+                                                </button>
+                                            }
+                                            else { <span style="color:#19613e;font-weight:700;">Inwarded</span> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @* ── 3. ACCOUNTS, FINANCE & BUDGETS (VISPL FINSYS) ─────────────────── *@
+            else if (RequiredPortal == AccountPortal.Finance)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>FINSYS</span><h2>Ledger Vouchers &amp; Automatic TCS (FY2026-27)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Voucher</th><th>Type &amp; Head</th><th>Counterparty</th><th>Base (₹)</th><th>Auto TCS (0.1%)</th><th>Total (₹)</th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in Snapshot.FinanceVouchers)
+                                    {
+                                        <tr>
+                                            <td><code>@v.VoucherNumber</code></td>
+                                            <td><strong>@v.VoucherType</strong><br /><small>@v.AccountHead</small></td>
+                                            <td>@v.Counterparty</td>
+                                            <td>₹@v.BaseAmount.ToString("N0")</td>
+                                            <td>₹@v.TcsAmount.ToString("N2")</td>
+                                            <td><strong>₹@v.TotalAmount.ToString("N2")</strong></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>POST</span><h2>Post FinSys Voucher (Auto TCS)</h2></div></div>
+                        <div class="admin-form-grid">
+                            <label>Voucher Type
+                                <select @bind="FinVoucherType">
+                                    <option>Purchase Bill (Auto TCS)</option>
+                                    <option>GRNI Accrual</option>
+                                    <option>Payment Voucher</option>
+                                    <option>Budget Allocation</option>
+                                </select>
+                            </label>
+                            <label>Account Head<input @bind="FinAccountHead" /></label>
+                            <label class="span-two">Brand / Counterparty<input @bind="FinCounterparty" /></label>
+                            <label>Base Amount (INR)<input type="number" @bind="FinBaseAmount" /></label>
+                            <label class="admin-check"><input type="checkbox" @bind="FinApplyTcs" /><span>Auto-compute 0.1% TCS (§6.3)</span></label>
+                            <div class="span-two"><button class="admin-button primary" @onclick="PostVoucherAsync">Post Voucher to FinSys</button></div>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 4. SUPPLY CHAIN, WMS & OWN-BRAND PRODUCTION ───────────────────── *@
+            else if (RequiredPortal == AccountPortal.SupplyChain)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>AU-03/05</span><h2>Own-Brand Production (Auto EAN/SKU · Direct Bill No-PO)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Batch</th><th>Brand &amp; Cat</th><th>Manufacturer</th><th>Generated SKU / EAN</th><th>Qty</th><th>Direct Bill</th></tr></thead>
+                                <tbody>
+                                    @foreach (var b in Snapshot.OwnBrandBatches)
+                                    {
+                                        <tr>
+                                            <td><code>@b.BatchCode</code></td>
+                                            <td><strong>@b.BrandName</strong><br /><small>@b.Category</small></td>
+                                            <td>@b.ManufacturerName</td>
+                                            <td><code>@b.GeneratedSkuSeries</code><br /><small>EAN: @b.GeneratedEanPrefix***</small></td>
+                                            <td>@b.Quantity</td>
+                                            <td>₹@b.DirectBillAmount.ToString("N0")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>GEN</span><h2>Generate Own-Brand EAN &amp; SKU Batch</h2></div></div>
+                        <div class="admin-form-grid">
+                            <label>Own Brand
+                                <select @bind="ProdBrand">
+                                    <option>Kap Men</option>
+                                    <option>Kap Women</option>
+                                    <option>KapKids</option>
+                                </select>
+                            </label>
+                            <label>Category<input @bind="ProdCategory" /></label>
+                            <label class="span-two">In-House Manufacturer (Direct Bill, No PO)<input @bind="ProdMaker" /></label>
+                            <label>Quantity (pcs)<input type="number" @bind="ProdQty" /></label>
+                            <label>Direct Bill Amount (₹)<input type="number" @bind="ProdBill" /></label>
+                            <div class="span-two"><button class="admin-button primary" @onclick="GenerateOwnBrandBatchAsync">Auto-Generate SKU &amp; EAN Series</button></div>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 5. STORE OPERATIONS, KPIs & REPLENISHMENT CONTROL ─────────────── *@
+            else if (RequiredPortal == AccountPortal.Operations)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>RP-01..07</span><h2>Auto-Replenishment vs. 45-Day IST Decision Screener (KAPSONS Control Only)</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Store &amp; Style</th><th>Stock / Min / Max</th><th>Age (Days)</th><th>Fresh / Window</th><th>Surplus</th><th>Engine Decision (§8.3)</th><th>Action</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in Snapshot.ReplenishmentQueue)
+                                {
+                                    <tr>
+                                        <td><strong>@r.StoreCode</strong> · @r.BrandName<br /><small>@r.ProductName (@r.StyleCode)</small></td>
+                                        <td><strong>@r.CurrentStock</strong> / @r.MinStock / @r.MaxStock</td>
+                                        <td>@r.DaysAtLocation d @(r.DaysAtLocation >= 45 ? "✓ IST Eligible" : "")</td>
+                                        <td>@(r.InFreshPeriod ? "Fresh" : "End") · @(r.WithinWindow ? "In Window" : "Past Window")</td>
+                                        <td>@r.ChainSurplus pcs</td>
+                                        <td><strong>@r.Decision</strong></td>
+                                        <td>
+                                            @if (r.Status != "Executed")
+                                            {
+                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => ExecuteReplenishmentAsync(r.Id)">Execute</button>
+                                            }
+                                            else { <span style="color:#19613e;font-weight:700;">Executed</span> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @* ── 6. VISUAL MERCHANDISING & PSPD STUDIO ─────────────────────────── *@
+            else if (RequiredPortal == AccountPortal.VisualMerchandising)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>VM-01..04</span><h2>Automated PSPD (Profit ÷ Floor Sq Ft / Day)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Store</th><th>Brand &amp; Cat</th><th>Sq Ft</th><th>Daily Profit</th><th>PSPD (₹/sqft)</th><th>Grade</th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in Snapshot.PspdAllocations)
+                                    {
+                                        <tr>
+                                            <td>@p.StoreName</td>
+                                            <td><strong>@p.BrandName</strong><br /><small>@p.Category</small></td>
+                                            <td>@p.FloorSqFt.ToString("N0")</td>
+                                            <td>₹@p.DailyProfitInr.ToString("N0")</td>
+                                            <td><strong>₹@p.Pspd.ToString("N2")</strong></td>
+                                            <td><code>@p.Grade</code></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <h3 class="admin-subheading">Add Floor Space Allocation</h3>
+                        <div class="admin-form-grid">
+                            <label>Store<input @bind="VmStoreName" /></label>
+                            <label>Brand<input @bind="VmBrandName" /></label>
+                            <label>Floor Area (sq ft)<input type="number" @bind="VmSqFt" /></label>
+                            <label>Daily Profit (₹)<input type="number" @bind="VmDailyProfit" /></label>
+                            <div class="span-two"><button class="admin-button primary" @onclick="AddPspdAsync">Calculate &amp; Save PSPD</button></div>
+                        </div>
+                    </section>
+
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>VM-05/06</span><h2>Mannequin Outfit &amp; AI Window Approvals (Replaces WhatsApp)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Store &amp; Zone</th><th>Outfit</th><th>AI Window Match</th><th>Status</th><th>Decision</th></tr></thead>
+                                <tbody>
+                                    @foreach (var m in Snapshot.MannequinApprovals)
+                                    {
+                                        <tr>
+                                            <td><strong>@m.StoreName</strong><br /><small>@m.DisplayZone · @m.BrandName</small></td>
+                                            <td>@m.OutfitTitle</td>
+                                            <td><strong>@m.AiWindowMatchScore%</strong></td>
+                                            <td>@m.Status</td>
+                                            <td>
+                                                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                                    <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "Approved")'>Approve</button>
+                                                    <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "RevisionRequested")'>Revise</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 7. BD → PROJECTS → OPERATIONS LIFECYCLE ───────────────────────── *@
+            else if (RequiredPortal == AccountPortal.Projects)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>§5.1 LIFECYCLE</span><h2>Store Expansion Pipeline: Business Development → Projects → Operations</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Code &amp; City</th><th>Stage &amp; Owner</th><th>AI Location Score</th><th>Week / Progress</th><th>Next Checkpoint</th><th>Action</th></tr></thead>
+                            <tbody>
+                                @foreach (var prj in Snapshot.StoreProjects)
+                                {
+                                    <tr>
+                                        <td><code>@prj.ProjectCode</code><br /><strong>@prj.ProposedCity — @prj.LocationName</strong></td>
+                                        <td><strong>@prj.Stage</strong><br /><small>@prj.OwnerTeam</small></td>
+                                        <td><strong>@prj.AiLocationScore / 100</strong></td>
+                                        <td>Week @prj.WeekNumber / 12 · @prj.CompletionPercent%</td>
+                                        <td>@prj.NextCheckpoint</td>
+                                        <td>
+                                            @if (prj.Stage != "Operations Handover")
+                                            {
+                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Advance Stage →</button>
+                                            }
+                                            else { <span style="color:#19613e;font-weight:700;">Handed Over ✓</span> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @* ── 8. STORE & TOUCH POS (FIFO + DUAL-MRP POP-UP + RETURNS) ───────── *@
+            else if (RequiredPortal == AccountPortal.Pos)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>SL-01..04</span><h2>Touch POS Counter — FIFO Scan &amp; Dual-MRP Pop-Up</h2></div></div>
+                        <div class="admin-form-grid">
+                            <label class="span-two">Select / Scan Garment Article (EAN / SKU)
+                                <select @bind="PosSelectedSku">
+                                    @foreach (var item in PosCatalog)
+                                    {
+                                        <option value="@item.SkuCode">@item.BrandName — @item.ProductName (@item.SkuCode · ₹@item.SellingPrice.ToString("N0"))</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>Transaction Mode
+                                <select @bind="PosMode">
+                                    <option>Retail Sale (FIFO)</option>
+                                    <option>Normal Return (Verify Item)</option>
+                                    <option>Exchange</option>
+                                    <option>Damaged Return</option>
+                                </select>
+                            </label>
+                            <div style="display:flex;align-items:end;">
+                                <button class="admin-button primary" style="width:100%;" @onclick="ScanPosItem">Scan Article (Test Dual-MRP)</button>
+                            </div>
+                        </div>
+
+                        @if (PosDualMrpPrompt is not null)
+                        {
+                            <div class="admin-alert warning" style="margin-top:18px;">
+                                <strong>Dual-MRP Pop-Up Detected (Scope Doc §4.2 SL-04):</strong> Two active FIFO lots exist for <strong>@PosDualMrpPrompt.ProductName</strong>. Select the lot being billed:
+                                <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                                    <button class="admin-button primary" @onclick="() => SelectPosLot(PosDualMrpPrompt.SellingPrice, true)">Oldest FIFO Lot #A · ₹@PosDualMrpPrompt.SellingPrice.ToString("N0") (Recommended)</button>
+                                    <button class="admin-button secondary" @onclick="() => SelectPosLot(PosDualMrpPrompt.Mrp + 500m, false)">Newer Lot #B · ₹@((PosDualMrpPrompt.Mrp + 500m).ToString("N0"))</button>
+                                </div>
+                            </div>
+                        }
+                    </section>
+
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>BILL</span><h2>Active Counter Receipt (@PosMode)</h2></div></div>
+                        @if (PosCart.Count == 0)
+                        {
+                            <p style="color:#667085;">Scan an article on the left to test FIFO lot selection and Dual-MRP pop-up handling.</p>
+                        }
+                        else
+                        {
+                            <div class="admin-table-wrap">
+                                <table class="audit-table">
+                                    <thead><tr><th>Article</th><th>Lot</th><th>MRP (₹)</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var line in PosCart)
+                                        {
+                                            <tr><td>@line.Name</td><td><code>@line.Lot</code></td><td><strong>₹@line.Price.ToString("N0")</strong></td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
+                                <strong>Total: ₹@PosCart.Sum(x => x.Price).ToString("N0")</strong>
+                                <button class="admin-button primary" @onclick="CompletePosBill">Issue Counter Bill</button>
+                            </div>
+                        }
+                    </section>
+                </div>
+            }
+
+            @* ── 9. CRM LOYALTY & MARKETING CAMPAIGNS ──────────────────────────── *@
+            else if (RequiredPortal == AccountPortal.Marketing)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>PM-04</span><h2>Active Schemes (Core ≤ 15% vs. Fashion ≤ 45%)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Campaign</th><th>Class</th><th>Discount</th><th>Promo</th><th>Guardrail</th></tr></thead>
+                                <tbody>
+                                    @foreach (var c in Snapshot.Campaigns)
+                                    {
+                                        <tr>
+                                            <td><strong>@c.Name</strong><br /><small>@c.Channel</small></td>
+                                            <td><code>@c.Classification</code></td>
+                                            <td><strong>@c.DiscountPercent%</strong></td>
+                                            <td><code>@c.PromoCode</code></td>
+                                            <td>@(c.RuleCompliant ? "✓ Compliant" : "⚠ Blocked")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>NEW</span><h2>Launch Festival / Scheme Campaign</h2></div></div>
+                        <div class="admin-form-grid">
+                            <label class="span-two">Campaign Name<input @bind="MktName" /></label>
+                            <label>Garment Class
+                                <select @bind="MktClass">
+                                    <option value="Fashion">Fashion (Max 45%)</option>
+                                    <option value="Core">Core Evergreen (Max 15%)</option>
+                                </select>
+                            </label>
+                            <label>Discount (%)<input type="number" @bind="MktDiscount" /></label>
+                            <label class="span-two">Promo Code<input @bind="MktPromo" /></label>
+                            <div class="span-two"><button class="admin-button primary" @onclick="CreateCampaignAsync">Validate PM-04 &amp; Publish</button></div>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 10. VENDOR / B2B BRAND PORTAL ─────────────────────────────────── *@
+            else if (RequiredPortal == AccountPortal.Vendor)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>B2B · SCOPED</span><h2>Brand-Scoped PO / SO Exchange &amp; Ranking (Allowed Brands: @AllowedBrandCodes)</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>PO / SO</th><th>Brand &amp; Style</th><th>Store</th><th>Qty (Ord / Recv)</th><th>MRP</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var po in Snapshot.ProcurementOrders)
+                                {
+                                    <tr>
+                                        <td><strong>@po.PoNumber</strong><br /><small>SO: @(po.BrandSoNumber ?? "Pending")</small></td>
+                                        <td>@po.BrandName · @po.StyleCode</td>
+                                        <td>@po.StoreCode</td>
+                                        <td>@po.OrderedQty / @po.ReceivedQty</td>
+                                        <td>₹@po.Mrp.ToString("N0")</td>
+                                        <td><strong>@po.Status</strong></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @* ── 11. FIXED ASSET MANAGEMENT (SEPARATE PORTAL §2.4) ─────────────── *@
+            else if (RequiredPortal == AccountPortal.AssetAdmin)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>ASSETS</span><h2>Store &amp; HQ Fixed Asset Register (ACs, Computers, POS, Fixtures)</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Asset Tag</th><th>Category &amp; Name</th><th>Location</th><th>AMC</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in Snapshot.FixedAssets)
+                                {
+                                    <tr>
+                                        <td><code>@a.AssetTag</code></td>
+                                        <td><strong>@a.AssetName</strong><br /><small>@a.Category · S/N @a.SerialNumber</small></td>
+                                        <td>@a.StoreCode</td>
+                                        <td>@a.AmcStatus</td>
+                                        <td><strong>@a.MaintenanceStatus</strong></td>
+                                        <td>
+                                            @if (a.MaintenanceStatus == "Operational")
+                                            {
+                                                <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Ticket Open")'>Log Ticket</button>
+                                            }
+                                            else
+                                            {
+                                                <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Operational")'>Mark Resolved</button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @* ── 12. IT, IN-STORE SECURITY & AGENT-BASED REQUEST ROUTER ────────── *@
+            else if (RequiredPortal == AccountPortal.SecurityIt)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>AI VISION</span><h2>In-Store Footfall Positioning &amp; Security Alerts</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Store &amp; Zone</th><th>Footfall/hr</th><th>Alert</th><th>Severity</th></tr></thead>
+                                <tbody>
+                                    @foreach (var ev in Snapshot.SecurityEvents)
+                                    {
+                                        <tr>
+                                            <td><strong>@ev.StoreCode</strong><br /><small>@ev.ZoneName</small></td>
+                                            <td>@ev.HourlyFootfall</td>
+                                            <td>@ev.AlertType</td>
+                                            <td><code>@ev.Severity</code></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>AGENT ROUTER</span><h2>Agent-Based Department Request Tracking (Table 8)</h2></div></div>
+                        <div class="admin-form-grid" style="margin-bottom:18px;">
+                            <label>Store<input @bind="SecStore" /></label>
+                            <label>Priority<select @bind="SecPriority"><option>High</option><option>Normal</option></select></label>
+                            <label class="span-two">Issue / Request Description (auto-routed to exact department)<input @bind="SecSummary" placeholder="e.g. Window mannequin light failed / PO mismatch / AC repair..." /></label>
+                            <div class="span-two"><button class="admin-button primary" @onclick="SubmitRoutedTicketAsync">Auto-Classify &amp; Route Request</button></div>
+                        </div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Ticket</th><th>Store</th><th>Summary</th><th>Routed To</th></tr></thead>
+                                <tbody>
+                                    @foreach (var t in Snapshot.RoutingTickets)
+                                    {
+                                        <tr><td><code>@t.TicketCode</code></td><td>@t.RaisedByStore</td><td>@t.Summary</td><td><strong>@t.RoutedDepartment</strong></td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 13. CS STATUTORY COMPLIANCE & QUALITY (QC) ────────────────────── *@
+            else if (RequiredPortal == AccountPortal.ComplianceQuality)
+            {
+                <div class="admin-tenant-layout">
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>CS + FILING</span><h2>Company Secretarial &amp; Statutory Filing Agenda</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Filing</th><th>Authority</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
+                                <tbody>
+                                    @foreach (var f in Snapshot.StatutoryFilings)
+                                    {
+                                        <tr>
+                                            <td><code>@f.FilingCode</code><br /><strong>@f.Title</strong></td>
+                                            <td>@f.Authority</td>
+                                            <td>@f.DueDateUtc.ToString("dd MMM yyyy")</td>
+                                            <td><strong>@f.Status</strong></td>
+                                            <td>
+                                                <button class="admin-button @(f.Status == "Filed" ? "secondary" : "primary")" style="min-height:32px;padding:0 10px;"
+                                                        @onclick='() => UpdateFilingAsync(f.Id, f.Status == "Filed" ? "Upcoming" : "Filed")'>
+                                                    @(f.Status == "Filed" ? "Reopen" : "Mark Filed")
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="admin-panel">
+                        <div class="admin-section-title"><div><span>QUALITY</span><h2>Inbound Garment Quality Inspections (QC)</h2></div></div>
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <thead><tr><th>Lot &amp; Brand</th><th>Sample / Defects</th><th>Grade</th><th>Decision</th><th>Action</th></tr></thead>
+                                <tbody>
+                                    @foreach (var q in Snapshot.QualityChecks)
+                                    {
+                                        <tr>
+                                            <td><code>@q.LotCode</code><br /><strong>@q.BrandName</strong> (@q.StyleCode)</td>
+                                            <td>@q.SampleSize / @q.DefectCount</td>
+                                            <td><code>@q.Grade</code></td>
+                                            <td><strong>@q.Decision</strong></td>
+                                            <td>
+                                                <div style="display:flex;gap:6px;">
+                                                    <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Approved")'>Pass</button>
+                                                    <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Hold")'>Hold</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @* ── 14 & 15. HR & PAYROLL / EMPLOYEE SELF-SERVICE ─────────────────── *@
+            else
+            {
+                <div class="admin-module-grid admin-module-grid-wide">
+                    @if (RequiredPortal == AccountPortal.Hr)
+                    {
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · LIVE</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">8-Section Employee Master &amp; Org Chart</h2><p style="margin:0;color:#667085;">Encrypted PAN/Aadhaar, bank, education, previous employment and interactive org chart in <code>kapson_hrms</code>.</p></div>
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · PAYROLL</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Payroll Generation, Loans &amp; Bank Advice</h2><p style="margin:0;color:#667085;">Monthly payroll batches, grade structures, loan schedules and bank transfer advice.</p></div>
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · CAREERS</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Careers &amp; Onboarding Pipeline</h2><p style="margin:0;color:#667085;">Integrated directly with <a href="/careers" style="text-decoration:underline;">kapson.com/careers</a> and 8-section candidate onboarding.</p></div>
+                    }
+                    else
+                    {
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · PROFILE</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">My Profile &amp; Store Shift</h2><p style="margin:0;color:#667085;">Signed in as <strong>@DisplayName</strong> · Store Scope: <code>@AllowedStoreCodes</code>.</p></div>
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · LEAVE &amp; PAY</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Attendance, Leave &amp; Payslips</h2><p style="margin:0;color:#667085;">Submit leave requests, inspect shift punches and download monthly payslips via mobile &amp; web.</p></div>
+                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · TEAM</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Reporting Manager Approvals</h2><p style="margin:0;color:#667085;">Approve or return direct-report leave &amp; attendance corrections for your store team.</p></div>
+                    }
+                </div>
+            }
+
+            <section class="admin-panel" style="margin-top:24px;">
+                <div class="admin-section-title">
+                    <div><span>RBAC</span><h2>Active Claims &amp; Permissions Verified for This Session</h2></div>
+                    <small>@Permissions.Count permission grants</small>
+                </div>
+                <div class="product-sizes">
+                    @foreach (var p in Permissions)
+                    {
+                        <span>@p</span>
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private sealed record PosLine(string Name, string Lot, decimal Price);
+
+    private AccountPortal UserPortal;
+    private AccountPortal RequiredPortal;
+    private bool IsPlatformAdmin;
+    private bool IsAuthorizedForRoute;
+    private bool MenuOpen;
+    private string DisplayName = string.Empty;
+    private string AllowedBrandCodes = "*";
+    private string AllowedStoreCodes = "*";
+    private string PortalCode = "PORTAL";
+    private string Kicker = string.Empty;
+    private string Title = string.Empty;
+    private string Description = string.Empty;
+    private List<string> Permissions = [];
+    private PortalWorkspaceSnapshotDto? Snapshot;
+    private string? ActionNotice;
+    private string ActionNoticeClass = "success";
+
+    // Interactive Form State
+    private string FinVoucherType = "Purchase Bill (Auto TCS)";
+    private string FinAccountHead = "2010 · Trade Payables — Brand";
+    private string FinCounterparty = "Calvin Klein India";
+    private decimal FinBaseAmount = 250000m;
+    private bool FinApplyTcs = true;
+
+    private string ProdBrand = "Kap Men";
+    private string ProdCategory = "Shirts";
+    private string ProdMaker = "Ludhiana Heritage Mills";
+    private int ProdQty = 300;
+    private decimal ProdBill = 420000m;
+
+    private string VmStoreName = "Elante Mall";
+    private string VmBrandName = "Levi's";
+    private decimal VmSqFt = 750m;
+    private decimal VmDailyProfit = 185m;
+
+    private string MktName = "Diwali Fashion Edit";
+    private string MktClass = "Fashion";
+    private decimal MktDiscount = 20m;
+    private string MktPromo = "FESTIVE20";
+
+    private string SecStore = "STR-CHD-02";
+    private string SecPriority = "High";
+    private string SecSummary = string.Empty;
+
+    private IReadOnlyList<CatalogProductDto> PosCatalog = [];
+    private string PosSelectedSku = string.Empty;
+    private string PosMode = "Retail Sale (FIFO)";
+    private CatalogProductDto? PosDualMrpPrompt;
+    private List<PosLine> PosCart = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ActionNotice = null;
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "User";
+        AllowedBrandCodes = user.FindFirst("allowed_brands")?.Value ?? "*";
+        AllowedStoreCodes = user.FindFirst("allowed_stores")?.Value ?? "*";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsPlatformAdmin = UserPortal == AccountPortal.Platform;
+        Permissions = user.FindAll("permission").Select(c => c.Value).OrderBy(x => x).ToList();
+
+        var path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+        (RequiredPortal, PortalCode, Kicker, Title, Description) = ResolveMeta(path);
+        IsAuthorizedForRoute = IsPlatformAdmin || UserPortal == RequiredPortal;
+
+        if (IsAuthorizedForRoute)
+        {
+            await RefreshSnapshotAsync();
+            if (RequiredPortal == AccountPortal.Pos && PosCatalog.Count == 0)
+            {
+                PosCatalog = await StorefrontManager.GetCatalogAsync();
+                PosSelectedSku = PosCatalog.FirstOrDefault()?.SkuCode ?? string.Empty;
+            }
+        }
+    }
+
+    private async Task RefreshSnapshotAsync()
+    {
+        var brandScope = RequiredPortal == AccountPortal.Vendor && !IsPlatformAdmin ? AllowedBrandCodes : null;
+        Snapshot = await PortalManager.GetWorkspaceSnapshotAsync(brandScope);
+    }
+
+    private async Task AdvanceProjectAsync(long id)
+    {
+        await PortalManager.AdvanceStoreProjectStageAsync(id);
+        await RefreshSnapshotAsync();
+        Notify("Project stage advanced with photos, AI score & checkpoints carried forward.");
+    }
+
+    private async Task PostGrnAsync(long id)
+    {
+        await PortalManager.ApproveProcurementGrnAsync(id);
+        await RefreshSnapshotAsync();
+        Notify("GRN posted, FIFO lot activated, FinSys Purchase Bill with Auto 0.1% TCS created & Outbox queued.");
+    }
+
+    private async Task ExecuteReplenishmentAsync(long id)
+    {
+        await PortalManager.ExecuteReplenishmentActionAsync(id);
+        await RefreshSnapshotAsync();
+        Notify("Replenishment / IST decision executed under KAPSONS control (RP-07).");
+    }
+
+    private async Task PostVoucherAsync()
+    {
+        await PortalManager.PostFinanceVoucherAsync(FinVoucherType, FinAccountHead, FinCounterparty, FinBaseAmount, FinApplyTcs);
+        await RefreshSnapshotAsync();
+        Notify($"Voucher posted to KapsonErpDb (FinSys) {(FinApplyTcs ? "with 0.1% Auto TCS" : "")}.");
+    }
+
+    private async Task GenerateOwnBrandBatchAsync()
+    {
+        var (sku, ean) = await PortalManager.GenerateOwnBrandProductionBatchAsync(ProdBrand, ProdCategory, ProdMaker, ProdQty, ProdBill);
+        await RefreshSnapshotAsync();
+        Notify($"Auto-generated SKU series {sku} & EAN prefix {ean}*** (Direct manufacturer bill, no PO per AU-05).");
+    }
+
+    private async Task AddPspdAsync()
+    {
+        await PortalManager.SavePspdAllocationAsync("STR-CHD-02", VmStoreName, VmBrandName.ToLowerInvariant(), VmBrandName, "Apparel", VmSqFt, VmDailyProfit);
+        await RefreshSnapshotAsync();
+        Notify($"PSPD calculated & saved (₹{(VmSqFt > 0 ? Math.Round(VmDailyProfit / VmSqFt, 2) : 0):N2} / sq ft / day).");
+    }
+
+    private async Task SetMannequinAsync(long id, string status)
+    {
+        await PortalManager.UpdateMannequinStatusAsync(id, status);
+        await RefreshSnapshotAsync();
+        Notify($"Mannequin display submission updated to '{status}'.");
+    }
+
+    private async Task CreateCampaignAsync()
+    {
+        var (ok, msg) = await PortalManager.CreateCampaignAsync(MktName, MktClass, MktDiscount, MktPromo, "Omnichannel (Web + POS)");
+        if (ok) await RefreshSnapshotAsync();
+        Notify(msg, ok ? "success" : "error");
+    }
+
+    private async Task ToggleAssetAsync(long id, string next)
+    {
+        await PortalManager.ToggleAssetMaintenanceAsync(id, next);
+        await RefreshSnapshotAsync();
+        Notify($"Asset maintenance status updated to '{next}'.");
+    }
+
+    private async Task SubmitRoutedTicketAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SecSummary)) return;
+        var dept = await PortalManager.RouteDepartmentRequestAsync(SecStore, SecSummary, SecPriority);
+        SecSummary = string.Empty;
+        await RefreshSnapshotAsync();
+        Notify($"Agent router automatically classified & routed request to '{dept}'.");
+    }
+
+    private async Task UpdateFilingAsync(long id, string status)
+    {
+        await PortalManager.UpdateFilingStatusAsync(id, status);
+        await RefreshSnapshotAsync();
+        Notify($"Statutory filing marked '{status}'.");
+    }
+
+    private async Task UpdateQcAsync(long id, string decision)
+    {
+        await PortalManager.UpdateQualityDecisionAsync(id, decision);
+        await RefreshSnapshotAsync();
+        Notify($"Quality inspection decision saved: '{decision}'.");
+    }
+
+    private void ScanPosItem()
+    {
+        PosDualMrpPrompt = PosCatalog.FirstOrDefault(p => p.SkuCode == PosSelectedSku);
+    }
+
+    private void SelectPosLot(decimal price, bool isFifo)
+    {
+        if (PosDualMrpPrompt is null) return;
+        PosCart.Add(new PosLine($"{PosDualMrpPrompt.BrandName} — {PosDualMrpPrompt.ProductName}", isFifo ? "LOT-2611-FIFO" : "LOT-2611-NEW", price));
+        PosDualMrpPrompt = null;
+    }
+
+    private void CompletePosBill()
+    {
+        var total = PosCart.Sum(x => x.Price);
+        PosCart.Clear();
+        Notify($"POS {PosMode} completed for ₹{total:N0} (FIFO stock updated).");
+    }
+
+    private void Notify(string message, string css = "success")
+    {
+        ActionNotice = message;
+        ActionNoticeClass = css;
+    }
+
+    private static (AccountPortal, string, string, string, string) ResolveMeta(string path) => path switch
+    {
+        "/kapmanage/director" => (AccountPortal.Director, "DIRECTOR", "EXECUTIVE · WEBSITE ANALYTICS · KAPSONS NOW", "Director Executive & Digital Analytics", "Consolidated kapson.com revenue, KAPSONS NOW dark-store pilot telemetry, brand PSPD and new-store approvals."),
+        "/kapmanage/erp" => (AccountPortal.Erp, "ERP", "PHASE 1 MODULE #1 · PROCUREMENT & INVENTORY", "Merchandise, Procurement & Inventory ERP", "Brand PO ↔ SO exchange, ±tolerance receipt blocking (PR-10), 3-way rate/MRP match and bill-wise FIFO Lots."),
+        "/kapmanage/finance" => (AccountPortal.Finance, "FINSYS", "PHASE 1 MODULE #4 & #14 · VISPL FINSYS", "Accounts, Finance & Budgets (VISPL FinSys)", "Multi-currency Chart of Accounts, purchase bills with automatic 0.1% TCS, GRNI accruals and seasonal buying budgets."),
+        "/kapmanage/scm" => (AccountPortal.SupplyChain, "SCM", "PHASE 1 #2 + PHASE 2 #12, #13, #15, #16, #17", "Supply Chain, Warehouse & Own-Brand Production", "Warehouse-store clusters, automated own-brand EAN/SKU series generation (AU-03) and direct manufacturer billing without PO (AU-05)."),
+        "/kapmanage/ops" => (AccountPortal.Operations, "OPS", "STORE OPERATIONS · MOBILE KPIs · RP-07", "Store Operations & Auto-Replenishment Control", "Daily/weekly/yearly KPI governance, 45-day IST eligibility screener and KAPSONS-controlled replenishment engine."),
+        "/kapmanage/vm" => (AccountPortal.VisualMerchandising, "VM", "SCOPE DOC §5.2 · VM-01..VM-06", "Visual Merchandising & PSPD Studio", "Automated Per Square Foot Per Day (PSPD) profit calculator, floor layout grading and auditable mannequin/AI window approvals."),
+        "/kapmanage/projects" => (AccountPortal.Projects, "PROJECTS", "SCOPE DOC §5.1 · BD → PROJECTS → OPERATIONS", "Business Development & New-Store Projects", "Scientific location studies, AI location scoring, weekly opening checkpoints and 12-week Operations handover without re-entry."),
+        "/kapmanage/pos" => (AccountPortal.Pos, "POS", "PHASE 1 MODULE #5 & #10 · SL-01..SL-04", "Store & Touch POS Console", "Counter & touch billing enforcing FIFO lot deduction, Dual-MRP pop-up confirmation and verified returns/exchanges."),
+        "/kapmanage/marketing" => (AccountPortal.Marketing, "MARKETING", "PHASE 1 MODULE #6 & #7 · PM-04", "CRM Loyalty & Campaign Schemes", "Customer loyalty wallet rules and festival campaigns enforcing Core (low cap) vs. Fashion (higher cap) discount guardrails."),
+        "/kapmanage/vendor" => (AccountPortal.Vendor, "VENDOR", "PHASE 1 MODULE #11 · ROW-LEVEL SCOPED", "Vendor / B2B Brand Portal", "Brand-isolated PO/SO exchange, sell-through visibility and automated category-contact ranking alerts."),
+        "/kapmanage/assets" => (AccountPortal.AssetAdmin, "ASSETS", "SEPARATE PORTAL · SCOPE DOC §2.4", "Fixed Asset Management Portal", "Dedicated register for store ACs, computers, POS terminals, fixtures, AMC renewals and breakdown maintenance tickets."),
+        "/kapmanage/security" => (AccountPortal.SecurityIt, "SECURITY", "IT · SECURITY · SYSTEM TRACKING (§2.4, §5)", "IT, In-Store Security & AI Vision", "Customer positioning & footfall monitoring, AI object alerts and agent-based inter-department request routing."),
+        "/kapmanage/compliance" => (AccountPortal.ComplianceQuality, "COMPLIANCE", "CS + FILING & QUALITY FUNCTION (§2.4, §5)", "CS Statutory Compliance & Quality (QC)", "Company Secretarial & statutory filing calendar (MCA/GST/TCS) paired with inbound garment lot quality inspection."),
+        "/kapmanage/hr" => (AccountPortal.Hr, "HRMS", "PHASE 1 MODULE #3 · BUILT (kapson_hrms)", "HR & Payroll (kapson_hrms)", "8-section Employee Master, Recruitment, Onboarding, Attendance, Leave, Payroll, Loans and Org Chart."),
+        _ => (AccountPortal.Employee, "ESS", "STAFF SELF-SERVICE & MOBILE APP", "Employee Self-Service Portal", "Store and HQ employee profile, shift attendance, leave requests, payslips and reporting-manager approvals.")
+    };
+}

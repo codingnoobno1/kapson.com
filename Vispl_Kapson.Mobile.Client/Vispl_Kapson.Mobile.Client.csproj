@@ -1,0 +1,5 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Vispl_Kapson.Contracts\Vispl_Kapson.Contracts.csproj" />
+  </ItemGroup>
+</Project>

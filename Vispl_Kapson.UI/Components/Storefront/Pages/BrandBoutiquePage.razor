@@ -1,0 +1,166 @@
+﻿@page "/b/{BrandSlug}"
+@inject IStorefrontManager StorefrontService
+@inject StorefrontSessionViewModel Session
+
+<PageTitle>@(Brand?.BrandName ?? "Brand Boutique") | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveBrand="Brand" ActiveSection="brands" OnStoreChanged="LoadCatalogAsync" />
+
+    @if (Brand is null)
+    {
+        <main class="ks-wrap" style="padding:96px 0;">
+            <div class="ks-empty">
+                <h3>Boutique Not Found</h3>
+                <p>This brand storefront is not currently published on kapson.com.</p>
+                <a class="ks-btn ks-btn-dark" href="/brands">View All Brand Houses</a>
+            </div>
+        </main>
+    }
+    else
+    {
+        <!-- Dedicated Restrained Brand Boutique Editorial Header -->
+        <section class="ks-boutique-banner">
+            <div class="ks-wrap ks-boutique-banner-inner">
+                <div class="ks-boutique-banner-copy">
+                    <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                        <a href="/">Home</a>
+                        <span>/</span>
+                        <a href="/brands">Brands</a>
+                        <span>/</span>
+                        <span>@(Brand.OwnershipType == "OwnBrand" ? "House of Kapson" : "Partner Houses")</span>
+                    </nav>
+                    <span class="ks-kicker @(Brand.OwnershipType == "OwnBrand" ? "ks-kicker-accent" : null)">
+                        @Brand.HeroEyebrow
+                    </span>
+                    <h1>@Brand.BrandName</h1>
+                    <p>@Brand.HeroSummary</p>
+                    <div class="ks-boutique-meta">
+                        <span><strong>Designation:</strong> @(Brand.OwnershipType == "OwnBrand" ? "House of Kapson Private Label" : "Authorized Partner Boutique")</span>
+                        <span><strong>Origin:</strong> @Brand.CountryOfOrigin</span>
+                        <span><strong>Collection:</strong> @AllBrandProducts.Count @(AllBrandProducts.Count == 1 ? "style" : "styles")</span>
+                    </div>
+                </div>
+                <div class="ks-boutique-banner-media">
+                    <img src="@(string.IsNullOrWhiteSpace(Brand.HeroImageUrl) ? "_content/Vispl_Kapson.UI/images/editorial/hero-editorial.jpg" : Brand.HeroImageUrl)" alt="@Brand.BrandName" />
+                </div>
+            </div>
+        </section>
+
+        <!-- Pure Single-Brand Catalog Grid -->
+        <section class="ks-section">
+            <div class="ks-wrap">
+                <div class="ks-plp-toolbar">
+                    <div class="ks-tabs" style="margin-bottom:0;">
+                        <button type="button" class="ks-tab @(SelectedCategory is null ? "active" : null)" @onclick="() => SelectCategory(null)">
+                            All @Brand.BrandName (@AllBrandProducts.Count)
+                        </button>
+                        @foreach (var cat in BrandCategories)
+                        {
+                            var c = cat;
+                            <button type="button" class="ks-tab @(SelectedCategory == c ? "active" : null)" @onclick="() => SelectCategory(c)">
+                                @c
+                            </button>
+                        }
+                    </div>
+
+                    <div class="ks-plp-sort">
+                        <label for="boutique-sort">Sort</label>
+                        <select id="boutique-sort" value="@SortBy" @onchange="OnSortChangedAsync">
+                            <option value="featured">Featured</option>
+                            <option value="newest">Newest</option>
+                            <option value="price-asc">Price: Low to High</option>
+                            <option value="price-desc">Price: High to Low</option>
+                        </select>
+                    </div>
+                </div>
+
+                @if (VisibleProducts.Count == 0)
+                {
+                    <div class="ks-empty">
+                        <h3>No matching @Brand.BrandName styles at @Session.SelectedStore?.Name</h3>
+                        <p>Try switching stores in the top bar or viewing all locations.</p>
+                        <a class="ks-btn ks-btn-outline" href="/search?brand=@Brand.Slug">Open in Full Search</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="ks-grid-4">
+                        @foreach (var product in VisibleProducts)
+                        {
+                            <ProductCard Product="product" />
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- Quiet Switcher to Other Houses -->
+        <section class="ks-section ks-section-stone" style="padding:52px 0;">
+            <div class="ks-wrap">
+                <div class="ks-house-group-head">
+                    <span>Continue Exploring Other Brand Houses</span>
+                    <a href="/brands">Full Brand Directory</a>
+                </div>
+                <div class="ks-house-links">
+                    @foreach (var other in OtherBrands)
+                    {
+                        <a class="ks-house-link" href="/b/@other.Slug">
+                            @other.BrandName
+                            <small>@other.ProductCount</small>
+                        </a>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    <StorefrontFooter ActiveBrand="Brand" />
+</div>
+
+@code {
+    [Parameter] public string BrandSlug { get; set; } = string.Empty;
+
+    private BrandStorefrontDto? Brand { get; set; }
+    private List<BrandStorefrontDto> OtherBrands { get; set; } = [];
+    private IReadOnlyList<CatalogProductDto> AllBrandProducts { get; set; } = [];
+    private string? SelectedCategory { get; set; }
+    private string SortBy { get; set; } = "featured";
+
+    private IEnumerable<string> BrandCategories =>
+        AllBrandProducts.Select(p => p.Category).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c);
+
+    private IReadOnlyList<CatalogProductDto> VisibleProducts =>
+        string.IsNullOrWhiteSpace(SelectedCategory)
+            ? AllBrandProducts
+            : AllBrandProducts.Where(p => string.Equals(p.Category, SelectedCategory, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        SelectedCategory = null;
+        var all = await StorefrontService.GetPublishedBrandsAsync();
+        Brand = all.FirstOrDefault(b => string.Equals(b.Slug, BrandSlug, StringComparison.OrdinalIgnoreCase));
+        OtherBrands = all.Where(b => !b.IsDefaultFlagship && !string.Equals(b.Slug, BrandSlug, StringComparison.OrdinalIgnoreCase)).ToList();
+        await LoadCatalogAsync();
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        if (Brand is null) return;
+        AllBrandProducts = await StorefrontService.SearchCatalogAsync(new CatalogSearchRequest
+        {
+            BrandSlug = Brand.Slug,
+            StoreCode = Session.SelectedStore?.StoreCode,
+            SortBy = SortBy
+        });
+    }
+
+    private void SelectCategory(string? cat) => SelectedCategory = cat;
+
+    private Task OnSortChangedAsync(ChangeEventArgs e)
+    {
+        SortBy = e.Value?.ToString() ?? "featured";
+        return LoadCatalogAsync();
+    }
+}
+

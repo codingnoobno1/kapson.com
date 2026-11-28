@@ -1,0 +1,42 @@
+@inject AuthenticationStateProvider AuthState
+
+<div class="manage-context-strip">
+    <div class="manage-context-chips">
+        <span class="manage-chip gold">KAPSON MANAGEMENT</span>
+        <span class="manage-chip">Company: @Companies</span>
+        <span class="manage-chip">Store Scope: @Stores</span>
+        <span class="manage-chip">Brand Scope: @Brands</span>
+        <span class="manage-chip">FY: @FinancialYears</span>
+    </div>
+    <div class="manage-context-chips">
+        <span>Portal: <strong>@Portal</strong> · @PermissionCount permissions</span>
+        <a href="/kapmanage" style="color:#f5c85b;font-weight:750;">All Portals</a>
+        <a href="/" style="color:#dbe5fa;">Storefront ↗</a>
+    </div>
+</div>
+
+@code {
+    private string Companies = "KAPSON-RETAIL";
+    private string Stores = "All Stores";
+    private string Brands = "All Brands";
+    private string FinancialYears = "FY2026-27";
+    private string Portal = "Enterprise";
+    private int PermissionCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        Portal = user.FindFirst("account_portal")?.Value ?? "Enterprise";
+        Companies = FormatScope(user.FindFirst("allowed_companies")?.Value, "All Companies");
+        Stores = FormatScope(user.FindFirst("allowed_stores")?.Value, "All Stores");
+        Brands = FormatScope(user.FindFirst("allowed_brands")?.Value, "All Brands");
+        FinancialYears = FormatScope(user.FindFirst("allowed_fys")?.Value, "FY2026-27");
+        PermissionCount = user.FindAll("permission").Count();
+    }
+
+    private static string FormatScope(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) || value == "*" ? fallback : value;
+}
+

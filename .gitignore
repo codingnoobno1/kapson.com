@@ -1,0 +1,13 @@
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+.data/
+.data-protection-keys/
+appsettings.*.local.json
+appsettings.Production.json
+*.log
+*.bak
+node_modules/
+.build/
