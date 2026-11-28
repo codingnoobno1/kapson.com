@@ -1,0 +1,104 @@
+name: Kapson Platform CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'release/**'
+      - 'backup/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: kapson-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-package:
+    name: Build, Test, Guardrails & Linux Package (.NET 9)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Verify N-Tier layer boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -q "Vispl_Kapson\.BM\.csproj" Vispl_Kapson.DL/Vispl_Kapson.DL.csproj; then
+            echo "::error::N-Tier violation: Vispl_Kapson.DL must never reference Vispl_Kapson.BM."
+            exit 1
+          fi
+          if grep -q "Vispl_Kapson\.DL\.csproj" Vispl_Kapson.UI/Vispl_Kapson.UI.csproj; then
+            echo "::error::N-Tier violation: Vispl_Kapson.UI must never reference Vispl_Kapson.DL directly."
+            exit 1
+          fi
+          if grep -q "Vispl_Kapson\.DL\.csproj\|Vispl_Kapson\.BM\.csproj" Vispl_Kapson.Api/Vispl_Kapson.Api.csproj; then
+            echo "::error::N-Tier violation: Vispl_Kapson.Api must depend on Contracts/BM.ITF only."
+            exit 1
+          fi
+          echo "N-Tier boundary guardrails passed."
+
+      - name: Restore solution
+        run: dotnet restore Vispl_Kapson.sln
+
+      - name: Build solution (Release, zero warnings)
+        run: dotnet build Vispl_Kapson.sln -c Release --no-restore --nologo -warnaserror
+
+      - name: Run unit test suite
+        run: >
+          dotnet test Vispl_Kapson.Tests/Vispl_Kapson.Tests.csproj
+          -c Release --no-build --nologo --verbosity normal
+          --logger "trx;LogFileName=kapson-tests.trx"
+          --results-directory ./artifacts/test-results
+
+      - name: Publish Linux deployment artifact and validate ZIP root
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish Vispl_Kapson.Host/Vispl_Kapson.Host.csproj \
+            -c Release -r linux-x64 --self-contained false \
+            -o ./artifacts/publish --nologo
+          (cd ./artifacts/publish && zip -qr ../kapson-host.zip .)
+          if ! unzip -Z1 ./artifacts/kapson-host.zip | grep -qx "Vispl_Kapson.Host.dll"; then
+            echo "::error::Vispl_Kapson.Host.dll is missing from ZIP root!"
+            exit 1
+          fi
+          echo "Verified Vispl_Kapson.Host.dll at ZIP root."
+
+      - name: Validate Azure Bicep templates
+        if: hashFiles('infra/azure/main.bicep') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          az bicep build --file infra/azure/main.bicep --outfile ./artifacts/main.arm.json
+          echo "Bicep compilation succeeded."
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapson-test-results
+          path: ./artifacts/test-results/*.trx
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload verified Linux deployment package
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapson-host-linux-x64
+          path: ./artifacts/kapson-host.zip
+          retention-days: 7
