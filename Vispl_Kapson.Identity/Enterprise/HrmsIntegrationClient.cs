@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Vispl_Kapson.Contracts.Auth;
+using Vispl_Kapson.Contracts.Finance;
 using Vispl_Kapson.Contracts.Platform;
 
 namespace Vispl_Kapson.Identity.Enterprise;
@@ -16,6 +17,7 @@ public interface IHrmsIntegrationClient
     Task<OrgMasterSyncResultDto> SyncOrgMastersAsync(OrgMasterSyncRequest request, CancellationToken ct = default);
     Task<bool> SyncTenantPolicyAsync(TenantPolicySyncRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<SyncedLocationOptionDto>> GetSyncedLocationsAsync(string tenantKey = "kapson", CancellationToken ct = default);
+    Task<HrmsAccountingDispatchResultDto> DispatchAccountingOutboxAsync(string tenantKey = "kapson", CancellationToken ct = default);
 }
 
 /// <summary>
@@ -221,6 +223,58 @@ public sealed class HrmsIntegrationClient(
         {
             logger.LogWarning(ex, "Could not fetch synced HRMS locations from '{BaseUrl}'.", baseUrl);
             return [];
+        }
+    }
+
+    public async Task<HrmsAccountingDispatchResultDto> DispatchAccountingOutboxAsync(string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
+        var baseUrl = ResolveHrmsBaseUrl();
+        if (!oidcOptions.Value.Enabled || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return new HrmsAccountingDispatchResultDto(0, 0, 0, false, DateTimeOffset.UtcNow, Succeeded: false,
+                Message: "HRMS federation is not configured in this environment.");
+        }
+
+        try
+        {
+            var issuer = oidcService.ResolveConfiguredIssuer(routingOptions.Value.StorefrontBaseUrl);
+            var token = oidcService.MintInternalServiceToken(issuer, "vispl.hr.api", "hrms.masters.sync");
+            var uri = $"{baseUrl.TrimEnd('/')}/api/internal/v1/kapmanage/accounting/dispatch?tenant={Uri.EscapeDataString(cleanTenant)}";
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, uri);
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(HrmsTimeout);
+
+            using var response = await httpClient.SendAsync(httpReq, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new HrmsAccountingDispatchResultDto(0, 0, 0, true, DateTimeOffset.UtcNow, Succeeded: false,
+                    Message: $"HRMS accounting outbox dispatch returned HTTP {(int)response.StatusCode}.");
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<HrmsAccountingDispatchResultDto>(cancellationToken: timeoutCts.Token);
+            if (dto is null)
+            {
+                return new HrmsAccountingDispatchResultDto(0, 0, 0, true, DateTimeOffset.UtcNow, Succeeded: false,
+                    Message: "Empty response from HRMS accounting outbox dispatch.");
+            }
+
+            return dto with
+            {
+                Succeeded = true,
+                Message = dto.Attempted == 0
+                    ? "HRMS accounting outbox is up to date (0 pending batches)."
+                    : $"Dispatched {dto.Attempted} HRMS batch(es): {dto.Posted} posted to FinSys, {dto.Failed} failed."
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not dispatch HRMS accounting outbox at '{BaseUrl}'.", baseUrl);
+            return new HrmsAccountingDispatchResultDto(0, 0, 0, true, DateTimeOffset.UtcNow, Succeeded: false,
+                Message: "VISPL HRMS accounting outbox endpoint is temporarily unreachable.");
         }
     }
 

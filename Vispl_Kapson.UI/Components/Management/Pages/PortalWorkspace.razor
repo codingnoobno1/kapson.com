@@ -17,6 +17,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
 @inject IEnterprisePortalManager PortalManager
+@inject IFinSysJournalManager FinSysManager
 @inject IStorefrontManager StorefrontManager
 @inject IHrmsIntegrationClient HrmsClient
 @inject IOptions<PortalRoutingOptions> Routing
@@ -73,6 +74,12 @@
                         </button>
                         <a class="admin-button primary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
                     </div>
+                }
+                else if (RequiredPortal == AccountPortal.Finance)
+                {
+                    <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
+                        @(IsDispatchingAccounting ? "Dispatching Outbox..." : "Dispatch Pending HRMS Outbox → FinSys ↻")
+                    </button>
                 }
             </div>
 
@@ -219,6 +226,64 @@
                         </div>
                     </section>
                 </div>
+
+                @if (FinSysRecon is not null)
+                {
+                    <section class="admin-panel" style="margin-top:20px;">
+                        <div class="admin-section-title">
+                            <div>
+                                <span>PHASE 3 · HRMS → FINSYS RECONCILIATION</span>
+                                <h2>Ingested VISPL HRMS Payroll &amp; Loan Journals (@FinSysRecon.FinancialYear)</h2>
+                            </div>
+                            <small>@(FinSysRecon.IsBalanced ? "✓ Double-Entry Balanced (DR = CR)" : "⚠ Checksum Mismatch")</small>
+                        </div>
+
+                        <div class="infra-kpi-grid" style="margin-bottom:18px;">
+                            <div class="infra-kpi"><small>Accepted HRMS Batches</small><strong>@FinSysRecon.AcceptedBatches</strong><em class="ok">Idempotent SQL Inbox</em></div>
+                            <div class="infra-kpi"><small>Total Debits Posted</small><strong>₹@FinSysRecon.TotalDebits.ToString("N2")</strong><em class="ok">Salary / Loan Assets</em></div>
+                            <div class="infra-kpi"><small>Total Credits Posted</small><strong>₹@FinSysRecon.TotalCredits.ToString("N2")</strong><em class="ok">Payables / Bank GL</em></div>
+                            <div class="infra-kpi"><small>Trial Balance Check</small><strong>@(FinSysRecon.IsBalanced ? "BALANCED" : "REVIEW")</strong><em class="@(FinSysRecon.IsBalanced ? "ok" : "warn")">DR − CR = ₹@((FinSysRecon.TotalDebits - FinSysRecon.TotalCredits).ToString("N2"))</em></div>
+                        </div>
+
+                        @if (FinSysRecon.RecentBatches.Count == 0)
+                        {
+                            <p style="margin:0;color:#667085;">No HRMS payroll or loan journal batches posted yet. Approve a monthly payroll run or employee loan in VISPL HRMS, then click <strong>Dispatch Pending HRMS Outbox → FinSys</strong> above (or wait 15s for automatic outbox relay).</p>
+                        }
+                        else
+                        {
+                            <div class="admin-table-wrap">
+                                <table class="audit-table">
+                                    <thead><tr><th>FinSys Voucher</th><th>Event &amp; Reference</th><th>Posting Date</th><th>Debits / Credits</th><th>Mapped GL Breakdown</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var batch in FinSysRecon.RecentBatches)
+                                        {
+                                            <tr>
+                                                <td><code>@batch.FinSysVoucherNumber</code><br /><small>@batch.Status</small></td>
+                                                <td><strong>@batch.EventType</strong><br /><small>@batch.SourceReferenceNo</small></td>
+                                                <td>@batch.PostingDate.ToString("dd MMM yyyy")</td>
+                                                <td><strong>₹@batch.TotalDebit.ToString("N2")</strong><br /><small>@batch.LineCount GL lines</small></td>
+                                                <td>
+                                                    @foreach (var ln in batch.Lines.Take(4))
+                                                    {
+                                                        <div style="font-size:12px;">
+                                                            <code>@ln.Direction</code> @ln.GlAccountCode (@ln.GlAccountName) · ₹@ln.Amount.ToString("N2")
+                                                            @if (!string.IsNullOrWhiteSpace(ln.StoreOrLocationCode)) { <span>· @ln.StoreOrLocationCode</span> }
+                                                            @if (!string.IsNullOrWhiteSpace(ln.SubLedgerPartyCode)) { <span>· [@ln.SubLedgerPartyCode]</span> }
+                                                        </div>
+                                                    }
+                                                    @if (batch.Lines.Count > 4)
+                                                    {
+                                                        <small style="color:#667085;">+ @(batch.Lines.Count - 4) more line(s)</small>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+                }
             }
 
             @* ── 4. SUPPLY CHAIN, WMS & OWN-BRAND PRODUCTION ───────────────────── *@
@@ -799,6 +864,8 @@
     private IReadOnlyList<SyncedLocationOptionDto> SyncedLocations = [];
     private OrgMasterSyncResultDto? LastMasterSync;
     private bool IsSyncingMasters;
+    private FinSysReconciliationSummaryDto? FinSysRecon;
+    private bool IsDispatchingAccounting;
     private string? ActionNotice;
     private string ActionNoticeClass = "success";
 
@@ -863,6 +930,26 @@
                 HrmsSummary = await HrmsClient.GetExecutiveSummaryAsync("kapson");
                 SyncedLocations = await HrmsClient.GetSyncedLocationsAsync("kapson");
             }
+            if (RequiredPortal == AccountPortal.Finance)
+            {
+                FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: "VISPL_HRMS", financialYear: "FY2026-27");
+            }
+        }
+    }
+
+    private async Task DispatchHrmsAccountingAsync()
+    {
+        try
+        {
+            IsDispatchingAccounting = true;
+            var res = await HrmsClient.DispatchAccountingOutboxAsync("kapson");
+            await RefreshSnapshotAsync();
+            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: "VISPL_HRMS", financialYear: "FY2026-27");
+            Notify(res.Message ?? "Dispatched pending HRMS accounting batches.", res.Succeeded ? "success" : "error");
+        }
+        finally
+        {
+            IsDispatchingAccounting = false;
         }
     }
 

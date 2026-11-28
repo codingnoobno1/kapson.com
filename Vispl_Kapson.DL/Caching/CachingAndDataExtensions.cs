@@ -106,7 +106,9 @@ public static class PlatformDataServiceExtensions
         services.AddDbContext<Enterprise.ErpDbContext>(o =>
             o.UseSqlServer(erpConn, sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
 
-        services.AddScoped<Vispl_Kapson.DL.ITF.IStorefrontRepository, Storefront.StorefrontRepository>(); services.AddScoped<Vispl_Kapson.DL.ITF.IEnterprisePortalRepository, Enterprise.EnterprisePortalRepository>();
+        services.AddScoped<Vispl_Kapson.DL.ITF.IStorefrontRepository, Storefront.StorefrontRepository>();
+        services.AddScoped<Vispl_Kapson.DL.ITF.IEnterprisePortalRepository, Enterprise.EnterprisePortalRepository>();
+        services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysJournalRepository, Enterprise.FinSysJournalRepository>();
         services.AddScoped<Storefront.StorefrontSeeder>();
         services.AddScoped<Enterprise.ErpSeeder>();
         return services;

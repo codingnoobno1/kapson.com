@@ -127,7 +127,8 @@ public sealed class EnterpriseOidcService(
         scopes_supported = new[]
         {
             "openid", "profile", "email", "enterprise", "hr",
-            "hrms.identity.revoke", "hrms.admin.read", "hrms.masters.sync", "hrms.lifecycle.write"
+            "hrms.identity.revoke", "hrms.admin.read", "hrms.masters.sync", "hrms.lifecycle.write",
+            "finsys.journals.write", "finsys.reconciliation.read"
         },
         claims_supported = new[]
         {

@@ -130,6 +130,60 @@ public sealed class FinanceVoucherEntity
     public DateTimeOffset PostedUtc { get; set; }
 }
 
+/// <summary>
+/// Idempotent SQL Inbox for double-entry accounting journal batches ingested by VISPL FinSys
+/// (from VISPL HRMS Payroll/Loans and Kapson Retail Core). Enforces UNIQUE(TenantKey, IdempotencyKey).
+/// </summary>
+public sealed class FinSysJournalBatchEntity
+{
+    public long Id { get; set; }
+    public string TenantKey { get; set; } = "kapson";
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public string SourceSystem { get; set; } = "VISPL_HRMS";
+    public string EventType { get; set; } = string.Empty;
+    public string CompanyCode { get; set; } = "KAPSON-RETAIL";
+    public string FinancialYear { get; set; } = "FY2026-27";
+    public DateOnly PostingDate { get; set; }
+    public string CurrencyCode { get; set; } = "INR";
+    public string SourceReferenceNo { get; set; } = string.Empty;
+    public string FinSysVoucherNumber { get; set; } = string.Empty;
+    public decimal TotalDebit { get; set; }
+    public decimal TotalCredit { get; set; }
+    public int LineCount { get; set; }
+    public string Status { get; set; } = "Accepted";
+    public string ApprovedBy { get; set; } = string.Empty;
+    public DateTimeOffset ApprovedUtc { get; set; }
+    public DateTimeOffset ProcessedUtc { get; set; }
+}
+
+public sealed class FinSysJournalLineEntity
+{
+    public long Id { get; set; }
+    public long BatchId { get; set; }
+    public string NaturalAccountKey { get; set; } = string.Empty;
+    public string GlAccountCode { get; set; } = string.Empty;
+    public string GlAccountName { get; set; } = string.Empty;
+    public string Direction { get; set; } = "DR";
+    public decimal Amount { get; set; }
+    public string? StoreOrLocationCode { get; set; }
+    public string? DepartmentCode { get; set; }
+    public string? CostCentreCode { get; set; }
+    public string? SubLedgerPartyType { get; set; }
+    public string? SubLedgerPartyCode { get; set; }
+    public string Narration { get; set; } = string.Empty;
+}
+
+public sealed class FinSysAccountMappingEntity
+{
+    public long Id { get; set; }
+    public string TenantKey { get; set; } = "kapson";
+    public string NaturalAccountKey { get; set; } = string.Empty;
+    public string GlAccountCode { get; set; } = string.Empty;
+    public string GlAccountName { get; set; } = string.Empty;
+    public string AccountCategory { get; set; } = "Expense";
+    public bool IsActive { get; set; } = true;
+}
+
 public sealed class CampaignSchemeEntity
 {
     public long Id { get; set; }
@@ -235,6 +289,9 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
     public DbSet<ProcurementOrderEntity> ProcurementOrders => Set<ProcurementOrderEntity>();
     public DbSet<ReplenishmentRuleEntity> ReplenishmentRules => Set<ReplenishmentRuleEntity>();
     public DbSet<FinanceVoucherEntity> FinanceVouchers => Set<FinanceVoucherEntity>();
+    public DbSet<FinSysJournalBatchEntity> FinSysJournalInbox => Set<FinSysJournalBatchEntity>();
+    public DbSet<FinSysJournalLineEntity> FinSysJournalLines => Set<FinSysJournalLineEntity>();
+    public DbSet<FinSysAccountMappingEntity> FinSysAccountMappings => Set<FinSysAccountMappingEntity>();
     public DbSet<CampaignSchemeEntity> Campaigns => Set<CampaignSchemeEntity>();
     public DbSet<FixedAssetEntity> FixedAssets => Set<FixedAssetEntity>();
     public DbSet<SecurityFootfallEventEntity> SecurityEvents => Set<SecurityFootfallEventEntity>();
@@ -302,6 +359,51 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
             e.Property(x => x.BaseAmount).HasPrecision(18, 2);
             e.Property(x => x.TcsAmount).HasPrecision(18, 2);
             e.Property(x => x.TotalAmount).HasPrecision(18, 2);
+        });
+        builder.Entity<FinSysJournalBatchEntity>(e =>
+        {
+            e.ToTable("JournalInbox", "fin"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.IdempotencyKey }).IsUnique();
+            e.HasIndex(x => new { x.TenantKey, x.SourceSystem, x.FinancialYear });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.IdempotencyKey).HasMaxLength(180).IsRequired();
+            e.Property(x => x.SourceSystem).HasMaxLength(40).IsRequired();
+            e.Property(x => x.EventType).HasMaxLength(60).IsRequired();
+            e.Property(x => x.CompanyCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.FinancialYear).HasMaxLength(24).IsRequired();
+            e.Property(x => x.CurrencyCode).HasMaxLength(12).IsRequired();
+            e.Property(x => x.SourceReferenceNo).HasMaxLength(120).IsRequired();
+            e.Property(x => x.FinSysVoucherNumber).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ApprovedBy).HasMaxLength(120).IsRequired();
+            e.Property(x => x.TotalDebit).HasPrecision(18, 2);
+            e.Property(x => x.TotalCredit).HasPrecision(18, 2);
+        });
+        builder.Entity<FinSysJournalLineEntity>(e =>
+        {
+            e.ToTable("JournalLines", "fin"); e.HasKey(x => x.Id);
+            e.HasIndex(x => x.BatchId);
+            e.Property(x => x.NaturalAccountKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.GlAccountCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.GlAccountName).HasMaxLength(180).IsRequired();
+            e.Property(x => x.Direction).HasMaxLength(8).IsRequired();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.StoreOrLocationCode).HasMaxLength(60);
+            e.Property(x => x.DepartmentCode).HasMaxLength(60);
+            e.Property(x => x.CostCentreCode).HasMaxLength(60);
+            e.Property(x => x.SubLedgerPartyType).HasMaxLength(40);
+            e.Property(x => x.SubLedgerPartyCode).HasMaxLength(80);
+            e.Property(x => x.Narration).HasMaxLength(300).IsRequired();
+        });
+        builder.Entity<FinSysAccountMappingEntity>(e =>
+        {
+            e.ToTable("AccountMappingRules", "fin"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.NaturalAccountKey }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.NaturalAccountKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.GlAccountCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.GlAccountName).HasMaxLength(180).IsRequired();
+            e.Property(x => x.AccountCategory).HasMaxLength(40).IsRequired();
         });
         builder.Entity<CampaignSchemeEntity>(e =>
         {
@@ -422,6 +524,24 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             await db.SaveChangesAsync(ct);
         }
 
+        if (!await db.FinSysAccountMappings.AnyAsync(m => m.TenantKey == "kapson", ct))
+        {
+            db.FinSysAccountMappings.AddRange(
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_BASIC", GlAccountCode = "5101", GlAccountName = "Salaries & Wages — Basic", AccountCategory = "Expense", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_HRA", GlAccountCode = "5102", GlAccountName = "House Rent Allowance (HRA)", AccountCategory = "Expense", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "EXP_SALARY_ALLOWANCES", GlAccountCode = "5103", GlAccountName = "Retail Staff Allowances & Conveyance", AccountCategory = "Expense", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_PF_PAYABLE", GlAccountCode = "2110", GlAccountName = "Statutory Payable — Provident Fund (EPF)", AccountCategory = "Liability", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_ESI_PAYABLE", GlAccountCode = "2111", GlAccountName = "Statutory Payable — ESI", AccountCategory = "Liability", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_TDS_SALARY", GlAccountCode = "2112", GlAccountName = "Statutory Payable — TDS on Salaries (Sec 192)", AccountCategory = "Liability", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_OTHER_DEDUCTIONS", GlAccountCode = "2119", GlAccountName = "Payroll Deductions Clearing", AccountCategory = "Liability", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "LIAB_SALARY_NET", GlAccountCode = "2101", GlAccountName = "Net Salaries Payable", AccountCategory = "Liability", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_LOAN", GlAccountCode = "1251", GlAccountName = "Employee Loans Receivable", AccountCategory = "Asset", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "ASSET_EMP_ADVANCE", GlAccountCode = "1252", GlAccountName = "Employee Salary Advances", AccountCategory = "Asset", IsActive = true },
+                new FinSysAccountMappingEntity { TenantKey = "kapson", NaturalAccountKey = "CASH_BANK_CLEARING", GlAccountCode = "1010", GlAccountName = "HDFC Corporate Salary & Disbursement Bank", AccountCategory = "Asset", IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
         if (!await db.Campaigns.AnyAsync(ct))
         {
             db.Campaigns.AddRange(
@@ -514,6 +634,63 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                 CREATE TABLE [proc].[ReplenishmentRules] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [StoreCode] nvarchar(40) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [StyleCode] nvarchar(60) NOT NULL, [ProductName] nvarchar(180) NOT NULL, [CurrentStock] int NOT NULL, [MinStock] int NOT NULL, [MaxStock] int NOT NULL, [DaysAtLocation] int NOT NULL, [InFreshPeriod] bit NOT NULL, [WithinWindow] bit NOT NULL, [ChainSurplus] int NOT NULL, [Status] nvarchar(40) NOT NULL);
             IF OBJECT_ID('fin.FinanceVouchers', 'U') IS NULL
                 CREATE TABLE [fin].[FinanceVouchers] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [VoucherNumber] nvarchar(60) NOT NULL, [VoucherType] nvarchar(80) NOT NULL, [AccountHead] nvarchar(160) NOT NULL, [Counterparty] nvarchar(160) NOT NULL, [FinancialYear] nvarchar(24) NOT NULL, [Currency] nvarchar(12) NOT NULL, [BaseAmount] decimal(18,2) NOT NULL, [TcsAmount] decimal(18,2) NOT NULL, [TotalAmount] decimal(18,2) NOT NULL, [Status] nvarchar(40) NOT NULL, [PostedUtc] datetimeoffset NOT NULL);
+            IF OBJECT_ID('fin.JournalInbox', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [fin].[JournalInbox] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_FinSysJournalInbox] PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [IdempotencyKey] nvarchar(180) NOT NULL,
+                    [SourceSystem] nvarchar(40) NOT NULL,
+                    [EventType] nvarchar(60) NOT NULL,
+                    [CompanyCode] nvarchar(40) NOT NULL,
+                    [FinancialYear] nvarchar(24) NOT NULL,
+                    [PostingDate] date NOT NULL,
+                    [CurrencyCode] nvarchar(12) NOT NULL,
+                    [SourceReferenceNo] nvarchar(120) NOT NULL,
+                    [FinSysVoucherNumber] nvarchar(80) NOT NULL,
+                    [TotalDebit] decimal(18,2) NOT NULL,
+                    [TotalCredit] decimal(18,2) NOT NULL,
+                    [LineCount] int NOT NULL,
+                    [Status] nvarchar(32) NOT NULL,
+                    [ApprovedBy] nvarchar(120) NOT NULL,
+                    [ApprovedUtc] datetimeoffset NOT NULL,
+                    [ProcessedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_JournalInbox_TenantKey_IdempotencyKey] ON [fin].[JournalInbox] ([TenantKey], [IdempotencyKey]);
+                CREATE INDEX [IX_JournalInbox_Tenant_Source_Fy] ON [fin].[JournalInbox] ([TenantKey], [SourceSystem], [FinancialYear]);
+            END;
+            IF OBJECT_ID('fin.JournalLines', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [fin].[JournalLines] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_FinSysJournalLines] PRIMARY KEY,
+                    [BatchId] bigint NOT NULL,
+                    [NaturalAccountKey] nvarchar(80) NOT NULL,
+                    [GlAccountCode] nvarchar(40) NOT NULL,
+                    [GlAccountName] nvarchar(180) NOT NULL,
+                    [Direction] nvarchar(8) NOT NULL,
+                    [Amount] decimal(18,2) NOT NULL,
+                    [StoreOrLocationCode] nvarchar(60) NULL,
+                    [DepartmentCode] nvarchar(60) NULL,
+                    [CostCentreCode] nvarchar(60) NULL,
+                    [SubLedgerPartyType] nvarchar(40) NULL,
+                    [SubLedgerPartyCode] nvarchar(80) NULL,
+                    [Narration] nvarchar(300) NOT NULL
+                );
+                CREATE INDEX [IX_JournalLines_BatchId] ON [fin].[JournalLines] ([BatchId]);
+            END;
+            IF OBJECT_ID('fin.AccountMappingRules', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [fin].[AccountMappingRules] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_FinSysAccountMappingRules] PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [NaturalAccountKey] nvarchar(80) NOT NULL,
+                    [GlAccountCode] nvarchar(40) NOT NULL,
+                    [GlAccountName] nvarchar(180) NOT NULL,
+                    [AccountCategory] nvarchar(40) NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_AccountMappingRules_Tenant_Key] ON [fin].[AccountMappingRules] ([TenantKey], [NaturalAccountKey]);
+            END;
             IF OBJECT_ID('mkt.CampaignSchemes', 'U') IS NULL
                 CREATE TABLE [mkt].[CampaignSchemes] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [CampaignCode] nvarchar(40) NOT NULL, [Name] nvarchar(180) NOT NULL, [Classification] nvarchar(30) NOT NULL, [DiscountPercent] decimal(6,2) NOT NULL, [PromoCode] nvarchar(40) NOT NULL, [Channel] nvarchar(80) NOT NULL, [IsActive] bit NOT NULL, [ValidUntilUtc] datetimeoffset NOT NULL);
             IF OBJECT_ID('asset.FixedAssets', 'U') IS NULL
