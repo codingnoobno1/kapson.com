@@ -28,7 +28,8 @@ public interface IEnterpriseAccessAccountService
 /// </summary>
 public sealed class EnterpriseAccessAccountService(
     EnterpriseIdentityDbContext dbContext,
-    UserManager<EnterpriseUser> userManager) : IEnterpriseAccessAccountService
+    UserManager<EnterpriseUser> userManager,
+    IHrmsIntegrationClient? hrmsIntegration = null) : IEnterpriseAccessAccountService
 {
     public async Task<IReadOnlyList<AccessAccountDto>> GetAllAsync(
         string tenantKey,
@@ -187,6 +188,16 @@ public sealed class EnterpriseAccessAccountService(
         AddAudit(user.TenantKey, actorUserId, isActive ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED", "Account", user.Id,
             new { user.UserName, user.IsActive });
         await dbContext.SaveChangesAsync(ct);
+
+        if (!isActive && hrmsIntegration is not null && !string.IsNullOrWhiteSpace(user.TenantKey))
+        {
+            await hrmsIntegration.NotifyUserRevokedAsync(
+                user.TenantKey,
+                user.UserName,
+                user.EmployeeNumber,
+                "Deactivated in Kapson Enterprise Identity (/kapmanage)",
+                ct);
+        }
     }
 
     public async Task SetMobileAccessAsync(string accountId, bool enabled, string? actorUserId = null, CancellationToken ct = default)
@@ -277,6 +288,7 @@ public sealed class EnterpriseAccessAccountService(
         entity.AssetsPortalEnabled = dto.AssetsPortalEnabled;
         entity.SecurityItPortalEnabled = dto.SecurityItPortalEnabled;
         entity.CompliancePortalEnabled = dto.CompliancePortalEnabled;
+        var wasHrEnabled = entity.HrPortalEnabled;
         entity.HrPortalEnabled = dto.HrPortalEnabled;
         entity.EmployeePortalEnabled = dto.EmployeePortalEnabled;
         entity.CustomerMobileApiEnabled = dto.CustomerMobileApiEnabled;
@@ -298,6 +310,15 @@ public sealed class EnterpriseAccessAccountService(
         });
 
         await dbContext.SaveChangesAsync(ct);
+
+        if (wasHrEnabled && !entity.HrPortalEnabled && hrmsIntegration is not null)
+        {
+            await hrmsIntegration.NotifyTenantHrPortalDisabledAsync(
+                entity.TenantKey,
+                "Tenant HR portal disabled in Kapson Platform Control Plane",
+                ct);
+        }
+
         return ToPolicyDto(entity);
     }
 

@@ -20,6 +20,26 @@ public sealed class PortalRoutingOptions
         var clean = suffix.TrimStart('/');
         return string.IsNullOrWhiteSpace(clean) ? prefix : $"{prefix}/{clean}";
     }
+
+    /// <summary>
+    /// Builds the 1-click Federated OIDC Single Sign-On launch URL into VISPL HRMS,
+    /// preserving any deep-link path (e.g. /hr/kapson/recruitment or /hr/kapson/payroll).
+    /// </summary>
+    public string ResolveHrmsSsoUrl(string tenantKey = "kapson", string? targetPath = null)
+    {
+        var origin = "http://localhost:7000";
+        if (!string.IsNullOrWhiteSpace(HrmsExternalUrl) &&
+            Uri.TryCreate(HrmsExternalUrl.Trim(), UriKind.Absolute, out var parsed))
+        {
+            origin = parsed.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+        }
+
+        var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
+        var cleanTarget = string.IsNullOrWhiteSpace(targetPath)
+            ? $"/hr/{cleanTenant}/dashboard"
+            : targetPath.Trim();
+        return $"{origin}/identity/hr/sso/login?tenant={Uri.EscapeDataString(cleanTenant)}&returnUrl={Uri.EscapeDataString(cleanTarget)}";
+    }
 }
 
 public sealed record InfraDiagnosticsDto(

@@ -16,6 +16,7 @@ public sealed class EnterpriseIdentityDbContext(DbContextOptions<EnterpriseIdent
     public DbSet<EnterpriseRefreshToken> RefreshTokens => Set<EnterpriseRefreshToken>();
     public DbSet<TenantChannelPolicyEntity> TenantChannelPolicies => Set<TenantChannelPolicyEntity>();
     public DbSet<RegisteredDeviceEntity> RegisteredDevices => Set<RegisteredDeviceEntity>();
+    public DbSet<EnterpriseOidcAuthCodeEntity> OidcAuthorizationCodes => Set<EnterpriseOidcAuthCodeEntity>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -114,6 +115,23 @@ public sealed class EnterpriseIdentityDbContext(DbContextOptions<EnterpriseIdent
             entity.Property(x => x.DeviceId).HasMaxLength(200).IsRequired();
             entity.Property(x => x.AppHead).HasMaxLength(60);
             entity.Property(x => x.AppVersion).HasMaxLength(40);
+        });
+
+        builder.Entity<EnterpriseOidcAuthCodeEntity>(entity =>
+        {
+            entity.ToTable("OidcAuthorizationCodes", "identity");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.CodeHash).IsUnique();
+            entity.HasIndex(x => x.ExpiresUtc);
+            entity.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ClientId).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(x => x.TenantKey).HasMaxLength(80);
+            entity.Property(x => x.RedirectUri).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Scope).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Nonce).HasMaxLength(200);
+            entity.Property(x => x.CodeChallenge).HasMaxLength(200);
+            entity.Property(x => x.CodeChallengeMethod).HasMaxLength(20);
         });
     }
 }

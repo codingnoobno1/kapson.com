@@ -35,6 +35,7 @@ public sealed class EnterpriseClaimsPrincipalFactory(
         if (!string.IsNullOrWhiteSpace(user.TenantKey))
         {
             identity.AddClaim(new Claim("tenant_key", user.TenantKey));
+            identity.AddClaim(new Claim("tenant_id", user.TenantKey));
         }
 
         if (!string.IsNullOrWhiteSpace(user.EmployeeNumber))

@@ -18,6 +18,7 @@
 @inject NavigationManager Navigation
 @inject IEnterprisePortalManager PortalManager
 @inject IStorefrontManager StorefrontManager
+@inject IHrmsIntegrationClient HrmsClient
 @inject IOptions<PortalRoutingOptions> Routing
 
 <PageTitle>@Title | Vispl_Kapson Management</PageTitle>
@@ -66,7 +67,7 @@
                 </div>
                 @if (RequiredPortal == AccountPortal.Hr)
                 {
-                    <a class="admin-button primary" href="@Routing.Value.HrmsExternalUrl" target="_blank">Launch Live kapson_hrms (:7000) ↗</a>
+                    <a class="admin-button primary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
                 }
             </div>
 
@@ -664,20 +665,73 @@
             @* ── 14 & 15. HR & PAYROLL / EMPLOYEE SELF-SERVICE ─────────────────── *@
             else
             {
-                <div class="admin-module-grid admin-module-grid-wide">
-                    @if (RequiredPortal == AccountPortal.Hr)
+                @if (RequiredPortal == AccountPortal.Hr)
+                {
+                    @if (HrmsSummary is not null)
                     {
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · LIVE</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">8-Section Employee Master &amp; Org Chart</h2><p style="margin:0;color:#667085;">Encrypted PAN/Aadhaar, bank, education, previous employment and interactive org chart in <code>kapson_hrms</code>.</p></div>
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · PAYROLL</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Payroll Generation, Loans &amp; Bank Advice</h2><p style="margin:0;color:#667085;">Monthly payroll batches, grade structures, loan schedules and bank transfer advice.</p></div>
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">HRMS · CAREERS</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Careers &amp; Onboarding Pipeline</h2><p style="margin:0;color:#667085;">Integrated directly with <a href="/careers" style="text-decoration:underline;">kapson.com/careers</a> and 8-section candidate onboarding.</p></div>
+                        <div class="infra-kpi-grid" style="margin-bottom:20px;">
+                            <div class="infra-kpi">
+                                <small>Active Workforce</small>
+                                <strong>@(HrmsSummary.IsLive ? HrmsSummary.ActiveEmployees.ToString("N0") : "—")</strong>
+                                <em class="@(HrmsSummary.IsLive ? "ok" : "warn")">@(HrmsSummary.IsLive ? "Live VISPL HRMS" : "Offline")</em>
+                            </div>
+                            <div class="infra-kpi">
+                                <small>Published Careers</small>
+                                <strong>@(HrmsSummary.IsLive ? HrmsSummary.PublishedOpenings.ToString("N0") : "—")</strong>
+                                <em class="ok">Synced to kapson.com/careers</em>
+                            </div>
+                            <div class="infra-kpi">
+                                <small>Candidate Pipeline</small>
+                                <strong>@(HrmsSummary.IsLive ? HrmsSummary.TotalApplications.ToString("N0") : "—")</strong>
+                                <em class="ok">@HrmsSummary.PendingOnboarding onboarding</em>
+                            </div>
+                            <div class="infra-kpi">
+                                <small>Pending Leave Approvals</small>
+                                <strong>@(HrmsSummary.IsLive ? HrmsSummary.PendingLeaveRequests.ToString("N0") : "—")</strong>
+                                <em class="@(HrmsSummary.PendingLeaveRequests > 0 ? "warn" : "ok")">RS256 M2M Telemetry</em>
+                            </div>
+                        </div>
+
+                        @if (!HrmsSummary.IsLive)
+                        {
+                            <div class="admin-alert warning" style="margin-bottom:20px;">
+                                <strong>HRMS Telemetry Notice:</strong> @HrmsSummary.StatusMessage
+                            </div>
+                        }
                     }
-                    else
-                    {
+
+                    <div class="admin-module-grid admin-module-grid-wide">
+                        <div class="admin-panel" style="margin:0;">
+                            <span class="admin-kicker">HRMS · SSO DEEP LINK</span>
+                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">8-Section Employee Master &amp; Org Chart</h2>
+                            <p style="margin:0 0 14px;color:#667085;">Encrypted PAN/Aadhaar, bank, education, previous employment and interactive org chart in VISPL HRMS.</p>
+                            <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/people")" target="_blank" rel="noopener">Open People Directory (SSO) ↗</a>
+                        </div>
+                        <div class="admin-panel" style="margin:0;">
+                            <span class="admin-kicker">HRMS · PAYROLL &amp; LEAVE</span>
+                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Payroll, Attendance &amp; Leave Desk</h2>
+                            <p style="margin:0 0 14px;color:#667085;">Monthly payroll batches, grade structures, shift attendance, leave approvals and bank transfer advice.</p>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/payroll")" target="_blank" rel="noopener">Payroll (SSO) ↗</a>
+                                <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/leave")" target="_blank" rel="noopener">Leave Queue (SSO) ↗</a>
+                            </div>
+                        </div>
+                        <div class="admin-panel" style="margin:0;">
+                            <span class="admin-kicker">HRMS · CAREERS &amp; ATS</span>
+                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Recruitment &amp; Onboarding Pipeline</h2>
+                            <p style="margin:0 0 14px;color:#667085;">Integrated directly with <a href="/careers" style="text-decoration:underline;">kapson.com/careers</a> and 8-section candidate onboarding.</p>
+                            <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/recruitment")" target="_blank" rel="noopener">Open Recruitment ATS (SSO) ↗</a>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="admin-module-grid admin-module-grid-wide">
                         <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · PROFILE</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">My Profile &amp; Store Shift</h2><p style="margin:0;color:#667085;">Signed in as <strong>@DisplayName</strong> · Store Scope: <code>@AllowedStoreCodes</code>.</p></div>
                         <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · LEAVE &amp; PAY</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Attendance, Leave &amp; Payslips</h2><p style="margin:0;color:#667085;">Submit leave requests, inspect shift punches and download monthly payslips via mobile &amp; web.</p></div>
                         <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · TEAM</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Reporting Manager Approvals</h2><p style="margin:0;color:#667085;">Approve or return direct-report leave &amp; attendance corrections for your store team.</p></div>
-                    }
-                </div>
+                    </div>
+                }
             }
 
             <section class="admin-panel" style="margin-top:24px;">
@@ -713,6 +767,7 @@
     private string Description = string.Empty;
     private List<string> Permissions = [];
     private PortalWorkspaceSnapshotDto? Snapshot;
+    private HrmsExecutiveSummaryDto? HrmsSummary;
     private string? ActionNotice;
     private string ActionNoticeClass = "success";
 
@@ -771,6 +826,10 @@
             {
                 PosCatalog = await StorefrontManager.GetCatalogAsync();
                 PosSelectedSku = PosCatalog.FirstOrDefault()?.SkuCode ?? string.Empty;
+            }
+            if (RequiredPortal == AccountPortal.Hr)
+            {
+                HrmsSummary = await HrmsClient.GetExecutiveSummaryAsync("kapson");
             }
         }
     }

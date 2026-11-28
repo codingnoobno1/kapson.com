@@ -210,7 +210,12 @@ public sealed class EnterpriseTokenService(
             new("must_change_password", user.MustChangePassword ? "true" : "false")
         };
 
-        if (!string.IsNullOrWhiteSpace(user.TenantKey)) claims.Add(new("tenant_key", user.TenantKey));
+        if (!string.IsNullOrWhiteSpace(user.TenantKey))
+        {
+            claims.Add(new("tenant_key", user.TenantKey));
+            claims.Add(new("tenant_id", user.TenantKey));
+        }
+        if (!string.IsNullOrWhiteSpace(user.EmployeeNumber)) claims.Add(new("employee_number", user.EmployeeNumber));
         if (!string.IsNullOrWhiteSpace(user.AllowedCompanyCodes)) claims.Add(new("allowed_companies", user.AllowedCompanyCodes));
         if (!string.IsNullOrWhiteSpace(user.AllowedStoreCodes)) claims.Add(new("allowed_stores", user.AllowedStoreCodes));
         if (!string.IsNullOrWhiteSpace(user.AllowedBrandCodes)) claims.Add(new("allowed_brands", user.AllowedBrandCodes));

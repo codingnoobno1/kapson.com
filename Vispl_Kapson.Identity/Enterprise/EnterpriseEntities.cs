@@ -141,3 +141,26 @@ public sealed class RegisteredDeviceEntity
     public DateTimeOffset LastSeenUtc { get; set; }
 }
 
+/// <summary>
+/// Single-use, short-lived OAuth 2.0 / OIDC Authorization Code persisted in KapsonEnterpriseAuthDb
+/// so PKCE code exchanges work identically across multi-instance Azure scale-out nodes.
+/// </summary>
+public sealed class EnterpriseOidcAuthCodeEntity
+{
+    public long Id { get; set; }
+    public string CodeHash { get; set; } = string.Empty;
+    public string ClientId { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public string? TenantKey { get; set; }
+    public string RedirectUri { get; set; } = string.Empty;
+    public string Scope { get; set; } = string.Empty;
+    public string? Nonce { get; set; }
+    public string? CodeChallenge { get; set; }
+    public string? CodeChallengeMethod { get; set; }
+    public DateTimeOffset CreatedUtc { get; set; }
+    public DateTimeOffset ExpiresUtc { get; set; }
+    public DateTimeOffset? ConsumedUtc { get; set; }
+
+    public bool IsUsable(DateTimeOffset now) => ConsumedUtc is null && ExpiresUtc > now;
+}
+

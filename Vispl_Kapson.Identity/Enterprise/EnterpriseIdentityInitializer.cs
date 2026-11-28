@@ -51,6 +51,26 @@ public sealed class EnterpriseIdentityInitializer(
                     ALTER TABLE [identity].[TenantChannelPolicies] ADD [CompliancePortalEnabled] bit NOT NULL CONSTRAINT DF_TCP_Cmp DEFAULT 1;
                 IF COL_LENGTH('identity.TenantChannelPolicies', 'EmployeePortalEnabled') IS NULL
                     ALTER TABLE [identity].[TenantChannelPolicies] ADD [EmployeePortalEnabled] bit NOT NULL CONSTRAINT DF_TCP_Emp DEFAULT 1;
+                IF OBJECT_ID('identity.OidcAuthorizationCodes', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE [identity].[OidcAuthorizationCodes] (
+                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_OidcAuthorizationCodes] PRIMARY KEY,
+                        [CodeHash] nvarchar(64) NOT NULL,
+                        [ClientId] nvarchar(120) NOT NULL,
+                        [UserId] nvarchar(450) NOT NULL,
+                        [TenantKey] nvarchar(80) NULL,
+                        [RedirectUri] nvarchar(500) NOT NULL,
+                        [Scope] nvarchar(300) NOT NULL,
+                        [Nonce] nvarchar(200) NULL,
+                        [CodeChallenge] nvarchar(200) NULL,
+                        [CodeChallengeMethod] nvarchar(20) NULL,
+                        [CreatedUtc] datetimeoffset NOT NULL,
+                        [ExpiresUtc] datetimeoffset NOT NULL,
+                        [ConsumedUtc] datetimeoffset NULL
+                    );
+                    CREATE UNIQUE INDEX [IX_OidcAuthorizationCodes_CodeHash] ON [identity].[OidcAuthorizationCodes] ([CodeHash]);
+                    CREATE INDEX [IX_OidcAuthorizationCodes_ExpiresUtc] ON [identity].[OidcAuthorizationCodes] ([ExpiresUtc]);
+                END;
                 """;
             await dbContext.Database.ExecuteSqlRawAsync(upgradeSql, ct);
         }
@@ -163,28 +183,38 @@ public sealed class EnterpriseIdentityInitializer(
         // 5. Dev / Pilot RBAC demo accounts across portals (all non-name usernames per Scope Doc §4.4)
         if (seedDemo)
         {
-            var devAccounts = new (string UserName, string DisplayName, string Email, AccountPortal Portal, string RoleCode, string Stores, string Brands, bool Mobile)[]
+            var devAccounts = new (string UserName, string DisplayName, string Email, AccountPortal Portal, string RoleCode, string Stores, string Brands, bool Mobile, string? EmployeeNumber)[]
             {
-                ("KPS-ERP-0101", "Merchandise & Inventory Lead", "erp-lead@kapsons.com", AccountPortal.Erp, "ERP_ADMINISTRATOR", "*", "*", true),
-                ("KPS-OPS-0201", "Store Operations Director", "ops-director@kapsons.com", AccountPortal.Operations, "OPS_DIRECTOR", "*", "*", true),
-                ("KPS-POS-0301", "Chandigarh Flagship Cashier", "pos-chd01@kapsons.com", AccountPortal.Pos, "POS_STORE_MANAGER", "STR-CHD-01", "*", true),
-                ("KPS-VND-0401", "Tommy Hilfiger Brand Desk", "partner-th@brand-b2b.com", AccountPortal.Vendor, "BRAND_PARTNER", "*", "tommy-hilfiger", false),
-                ("KPS-AST-0501", "Facilities & Asset Lead", "assets-hq@kapsons.com", AccountPortal.AssetAdmin, "ASSET_MANAGER", "*", "*", false),
-                ("KPS-HR-0601", "HR & Payroll Manager", "hr-lead@kapsons.com", AccountPortal.Hr, "HR_ADMINISTRATOR", "*", "*", true),
-                ("KPS-DIR-0701", "Managing Director Desk", "director@kapsons.com", AccountPortal.Director, "DIRECTOR_EXECUTIVE", "*", "*", true),
-                ("KPS-FIN-0801", "FinSys Accounts Controller", "finance@kapsons.com", AccountPortal.Finance, "FINANCE_CONTROLLER", "*", "*", false),
-                ("KPS-SCM-0901", "Supply Chain & Production Lead", "scm-lead@kapsons.com", AccountPortal.SupplyChain, "SCM_WAREHOUSE_LEAD", "*", "*", true),
-                ("KPS-VM-1001", "Visual Merchandising Studio Lead", "vm-studio@kapsons.com", AccountPortal.VisualMerchandising, "VM_STUDIO_LEAD", "*", "*", true),
-                ("KPS-PRJ-1101", "BD & New-Store Projects Lead", "projects@kapsons.com", AccountPortal.Projects, "BD_PROJECTS_MANAGER", "*", "*", true),
-                ("KPS-MKT-1201", "CRM Loyalty & Campaigns Lead", "marketing@kapsons.com", AccountPortal.Marketing, "CRM_MARKETING_MANAGER", "*", "*", false),
-                ("KPS-SEC-1301", "IT & In-Store Security Lead", "it-security@kapsons.com", AccountPortal.SecurityIt, "IT_SECURITY_LEAD", "*", "*", true),
-                ("KPS-CMP-1401", "CS Compliance & Quality Lead", "compliance@kapsons.com", AccountPortal.ComplianceQuality, "CS_COMPLIANCE_LEAD", "*", "*", false),
-                ("KPS-EMP-1501", "Elante Store Associate", "staff-elante@kapsons.com", AccountPortal.Employee, "REPORTING_MANAGER", "STR-CHD-02", "*", true)
+                ("KPS-ERP-0101", "Merchandise & Inventory Lead", "erp-lead@kapsons.com", AccountPortal.Erp, "ERP_ADMINISTRATOR", "*", "*", true, null),
+                ("KPS-OPS-0201", "Store Operations Director", "ops-director@kapsons.com", AccountPortal.Operations, "OPS_DIRECTOR", "*", "*", true, null),
+                ("KPS-POS-0301", "Chandigarh Flagship Cashier", "pos-chd01@kapsons.com", AccountPortal.Pos, "POS_STORE_MANAGER", "STR-CHD-01", "*", true, null),
+                ("KPS-VND-0401", "Tommy Hilfiger Brand Desk", "partner-th@brand-b2b.com", AccountPortal.Vendor, "BRAND_PARTNER", "*", "tommy-hilfiger", false, null),
+                ("KPS-AST-0501", "Facilities & Asset Lead", "assets-hq@kapsons.com", AccountPortal.AssetAdmin, "ASSET_MANAGER", "*", "*", false, null),
+                ("KPS-HR-0601", "HR & Payroll Manager", "hr-lead@kapsons.com", AccountPortal.Hr, "HR_ADMINISTRATOR", "*", "*", true, "EMP-1001"),
+                ("KPS-DIR-0701", "Managing Director Desk", "director@kapsons.com", AccountPortal.Director, "DIRECTOR_EXECUTIVE", "*", "*", true, null),
+                ("KPS-FIN-0801", "FinSys Accounts Controller", "finance@kapsons.com", AccountPortal.Finance, "FINANCE_CONTROLLER", "*", "*", false, null),
+                ("KPS-SCM-0901", "Supply Chain & Production Lead", "scm-lead@kapsons.com", AccountPortal.SupplyChain, "SCM_WAREHOUSE_LEAD", "*", "*", true, null),
+                ("KPS-VM-1001", "Visual Merchandising Studio Lead", "vm-studio@kapsons.com", AccountPortal.VisualMerchandising, "VM_STUDIO_LEAD", "*", "*", true, null),
+                ("KPS-PRJ-1101", "BD & New-Store Projects Lead", "projects@kapsons.com", AccountPortal.Projects, "BD_PROJECTS_MANAGER", "*", "*", true, null),
+                ("KPS-MKT-1201", "CRM Loyalty & Campaigns Lead", "marketing@kapsons.com", AccountPortal.Marketing, "CRM_MARKETING_MANAGER", "*", "*", false, null),
+                ("KPS-SEC-1301", "IT & In-Store Security Lead", "it-security@kapsons.com", AccountPortal.SecurityIt, "IT_SECURITY_LEAD", "*", "*", true, null),
+                ("KPS-CMP-1401", "CS Compliance & Quality Lead", "compliance@kapsons.com", AccountPortal.ComplianceQuality, "CS_COMPLIANCE_LEAD", "*", "*", false, null),
+                ("KPS-EMP-1501", "Elante Store Associate", "staff-elante@kapsons.com", AccountPortal.Employee, "REPORTING_MANAGER", "STR-CHD-02", "*", true, "EMP-1004")
             };
 
             foreach (var acc in devAccounts)
             {
-                if (await userManager.FindByNameAsync(acc.UserName) is not null) continue;
+                var existing = await userManager.FindByNameAsync(acc.UserName);
+                if (existing is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(acc.EmployeeNumber) && string.IsNullOrWhiteSpace(existing.EmployeeNumber))
+                    {
+                        existing.EmployeeNumber = acc.EmployeeNumber;
+                        existing.UpdatedUtc = now;
+                        await userManager.UpdateAsync(existing);
+                    }
+                    continue;
+                }
 
                 var user = new EnterpriseUser
                 {
@@ -194,6 +224,7 @@ public sealed class EnterpriseIdentityInitializer(
                     DisplayName = acc.DisplayName,
                     TenantKey = "kapson",
                     Portal = acc.Portal,
+                    EmployeeNumber = acc.EmployeeNumber,
                     AllowedCompanyCodes = "KAPSON-RETAIL",
                     AllowedStoreCodes = acc.Stores,
                     AllowedBrandCodes = acc.Brands,

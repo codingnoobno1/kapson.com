@@ -62,6 +62,7 @@ public static class PlatformIdentityExtensions
         services.Configure<EnterpriseTokenOptions>(configuration.GetSection(EnterpriseTokenOptions.SectionName));
         services.Configure<CustomerTokenOptions>(configuration.GetSection(CustomerTokenOptions.SectionName));
         services.Configure<PortalRoutingOptions>(configuration.GetSection(PortalRoutingOptions.SectionName));
+        services.Configure<EnterpriseOidcOptions>(configuration.GetSection(EnterpriseOidcOptions.SectionName));
 
         // 2-DB Auth Separation: physically distinct SQL Server databases
         services.AddDbContext<EnterpriseIdentityDbContext>(options =>
@@ -96,6 +97,9 @@ public static class PlatformIdentityExtensions
         services.AddScoped<ICustomerAuthService, CustomerAuthService>();
         services.AddSingleton<EnterpriseSigningKeyProvider>();
         services.AddSingleton<CustomerSigningKeyProvider>();
+        services.AddSingleton<EnterpriseOidcKeyProvider>();
+        services.AddScoped<IEnterpriseOidcService, EnterpriseOidcService>();
+        services.AddHttpClient<IHrmsIntegrationClient, HrmsIntegrationClient>();
         services.AddCascadingAuthenticationState();
 
         var routing = configuration.GetSection(PortalRoutingOptions.SectionName).Get<PortalRoutingOptions>() ?? new();
@@ -451,7 +455,283 @@ public static class PlatformIdentityExtensions
             return Results.Redirect("/");
         }).AllowAnonymous();
 
+        MapEnterpriseOidcEndpoints(endpoints);
+
         return endpoints;
+    }
+
+    private static void MapEnterpriseOidcEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        // 1. OIDC Discovery Document
+        endpoints.MapGet("/.well-known/openid-configuration", (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc) =>
+        {
+            var issuer = oidc.ResolveIssuer(httpContext.Request);
+            httpContext.Response.Headers.CacheControl = "public, max-age=300";
+            return Results.Ok(oidc.BuildDiscoveryDocument(issuer));
+        }).AllowAnonymous();
+
+        // 2. Public RS256 JWKS (verifiable locally by HRMS, FinSys, YARP Gateway with zero shared secret)
+        endpoints.MapGet("/.well-known/jwks.json", (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc) =>
+        {
+            httpContext.Response.Headers.CacheControl = "public, max-age=300";
+            return Results.Ok(oidc.BuildJwksDocument());
+        }).AllowAnonymous();
+
+        // 3. OAuth 2.0 / OIDC Authorization Code + PKCE Endpoint (Zone B Enterprise Cookie ONLY)
+        endpoints.MapGet("/connect/authorize", async (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc,
+            UserManager<EnterpriseUser> userManager,
+            Microsoft.Extensions.Options.IOptions<PortalRoutingOptions> routingOpts,
+            CancellationToken ct) =>
+        {
+            var q = httpContext.Request.Query;
+            var clientId = q["client_id"].FirstOrDefault();
+            var redirectUri = q["redirect_uri"].FirstOrDefault();
+            var responseType = q["response_type"].FirstOrDefault();
+            var scope = q["scope"].FirstOrDefault();
+            var state = q["state"].FirstOrDefault();
+            var nonce = q["nonce"].FirstOrDefault();
+            var codeChallenge = q["code_challenge"].FirstOrDefault();
+            var codeChallengeMethod = q["code_challenge_method"].FirstOrDefault();
+
+            var validation = oidc.ValidateAuthorizeRequest(
+                clientId, redirectUri, responseType, scope, codeChallenge, codeChallengeMethod);
+
+            if (!validation.Succeeded || validation.Client is null)
+            {
+                if (validation.SafeToRedirectToClient && !string.IsNullOrWhiteSpace(redirectUri))
+                {
+                    return Results.Redirect(AppendQueryError(redirectUri, validation.Error!, validation.ErrorDescription, state));
+                }
+
+                return Results.BadRequest(new
+                {
+                    error = validation.Error,
+                    error_description = validation.ErrorDescription
+                });
+            }
+
+            // Strictly authenticate Zone B Enterprise Cookie ONLY — Zone A Customer cookies are NEVER honored here!
+            var authResult = await httpContext.AuthenticateAsync(PlatformAuthSchemes.EnterpriseCookie);
+            var principal = authResult.Succeeded ? authResult.Principal : null;
+            var isEnterprise = principal?.Identity?.IsAuthenticated == true &&
+                               principal.HasClaim("auth_zone", "enterprise");
+
+            var basePath = routingOpts.Value.ManagementBasePath.TrimEnd('/');
+            if (!isEnterprise)
+            {
+                var returnUrl = httpContext.Request.Path + httpContext.Request.QueryString;
+                return Results.Redirect($"{basePath}/login?returnUrl={Uri.EscapeDataString(returnUrl)}");
+            }
+
+            var userId = principal!.FindFirstValue(ClaimTypes.NameIdentifier);
+            var user = string.IsNullOrWhiteSpace(userId) ? null : await userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                await httpContext.SignOutAsync(PlatformAuthSchemes.EnterpriseCookie);
+                var returnUrl = httpContext.Request.Path + httpContext.Request.QueryString;
+                return Results.Redirect($"{basePath}/login?returnUrl={Uri.EscapeDataString(returnUrl)}");
+            }
+
+            if (user.MustChangePassword)
+            {
+                return Results.Redirect($"{basePath}/change-password");
+            }
+
+            var (allowed, err, desc) = await oidc.CheckUserPortalEligibilityAsync(user, validation.Client, ct);
+            if (!allowed)
+            {
+                return Results.Redirect(AppendQueryError(redirectUri!, err ?? "access_denied", desc, state));
+            }
+
+            var code = await oidc.IssueAuthorizationCodeAsync(
+                user,
+                validation.Client,
+                redirectUri!,
+                scope ?? "openid",
+                nonce,
+                codeChallenge,
+                codeChallengeMethod,
+                ct);
+
+            var separator = redirectUri!.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+            var target = $"{redirectUri}{separator}code={Uri.EscapeDataString(code)}";
+            if (!string.IsNullOrWhiteSpace(state))
+            {
+                target += $"&state={Uri.EscapeDataString(state)}";
+            }
+
+            return Results.Redirect(target);
+        }).AllowAnonymous();
+
+        // 4. OAuth 2.0 / OIDC Token Endpoint (authorization_code + PKCE and M2M client_credentials)
+        endpoints.MapPost("/connect/token", async (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc,
+            CancellationToken ct) =>
+        {
+            if (!httpContext.Request.HasFormContentType)
+            {
+                return Results.BadRequest(new { error = "invalid_request", error_description = "Form body required." });
+            }
+
+            var form = await httpContext.Request.ReadFormAsync(ct);
+            var grantType = form["grant_type"].FirstOrDefault();
+            var clientId = form["client_id"].FirstOrDefault();
+            var clientSecret = form["client_secret"].FirstOrDefault();
+
+            if (string.IsNullOrWhiteSpace(clientId) &&
+                httpContext.Request.Headers.Authorization.FirstOrDefault() is { } authHeader &&
+                authHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(authHeader["Basic ".Length..].Trim()));
+                    var idx = decoded.IndexOf(':');
+                    if (idx > 0)
+                    {
+                        clientId = Uri.UnescapeDataString(decoded[..idx]);
+                        clientSecret = Uri.UnescapeDataString(decoded[(idx + 1)..]);
+                    }
+                }
+                catch
+                {
+                    // Fall through to invalid_client
+                }
+            }
+
+            var issuer = oidc.ResolveIssuer(httpContext.Request);
+            OidcTokenExchangeResult result;
+
+            if (string.Equals(grantType, "authorization_code", StringComparison.Ordinal))
+            {
+                result = await oidc.ExchangeAuthorizationCodeAsync(
+                    issuer,
+                    clientId,
+                    clientSecret,
+                    form["redirect_uri"].FirstOrDefault(),
+                    form["code"].FirstOrDefault(),
+                    form["code_verifier"].FirstOrDefault(),
+                    ct);
+            }
+            else if (string.Equals(grantType, "client_credentials", StringComparison.Ordinal))
+            {
+                result = await oidc.IssueClientCredentialsTokenAsync(
+                    issuer,
+                    clientId,
+                    clientSecret,
+                    form["scope"].FirstOrDefault(),
+                    ct);
+            }
+            else
+            {
+                return Results.BadRequest(new { error = "unsupported_grant_type", error_description = "Supported grants: authorization_code, client_credentials." });
+            }
+
+            httpContext.Response.Headers.CacheControl = "no-store";
+            httpContext.Response.Headers.Pragma = "no-cache";
+
+            if (!result.Succeeded)
+            {
+                var status = string.Equals(result.Error, "invalid_client", StringComparison.Ordinal)
+                    ? StatusCodes.Status401Unauthorized
+                    : StatusCodes.Status400BadRequest;
+                return Results.Json(new { error = result.Error, error_description = result.ErrorDescription }, statusCode: status);
+            }
+
+            if (string.IsNullOrWhiteSpace(result.IdToken))
+            {
+                return Results.Ok(new
+                {
+                    access_token = result.AccessToken,
+                    token_type = "Bearer",
+                    expires_in = result.ExpiresInSeconds,
+                    scope = result.Scope
+                });
+            }
+
+            return Results.Ok(new
+            {
+                access_token = result.AccessToken,
+                id_token = result.IdToken,
+                token_type = "Bearer",
+                expires_in = result.ExpiresInSeconds,
+                scope = result.Scope
+            });
+        }).AllowAnonymous().DisableAntiforgery();
+
+        // 5. OIDC UserInfo Endpoint (Bearer RS256 Access Token)
+        endpoints.MapGet("/connect/userinfo", (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc) =>
+        {
+            var header = httpContext.Request.Headers.Authorization.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(header) || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Unauthorized();
+            }
+
+            var token = header["Bearer ".Length..].Trim();
+            var principal = oidc.ValidateBearerAccessToken(token, oidc.ResolveIssuer(httpContext.Request));
+            if (principal is null || !principal.HasClaim("auth_zone", "enterprise"))
+            {
+                return Results.Unauthorized();
+            }
+
+            return Results.Ok(new
+            {
+                sub = principal.FindFirst("sub")?.Value,
+                preferred_username = principal.FindFirst("preferred_username")?.Value,
+                name = principal.FindFirst("name")?.Value,
+                email = principal.FindFirst("email")?.Value,
+                auth_zone = principal.FindFirst("auth_zone")?.Value,
+                tenant_key = principal.FindFirst("tenant_key")?.Value,
+                tenant_id = principal.FindFirst("tenant_id")?.Value,
+                employee_number = principal.FindFirst("employee_number")?.Value,
+                account_portal = principal.FindFirst("account_portal")?.Value,
+                allowed_companies = principal.FindFirst("allowed_companies")?.Value,
+                allowed_stores = principal.FindFirst("allowed_stores")?.Value,
+                allowed_brands = principal.FindFirst("allowed_brands")?.Value,
+                role_codes = principal.FindAll("role_code").Select(c => c.Value).ToArray()
+            });
+        }).AllowAnonymous();
+
+        // 6. RP-Initiated Single Logout (SLO)
+        endpoints.MapGet("/connect/logout", async (
+            HttpContext httpContext,
+            IEnterpriseOidcService oidc,
+            Microsoft.Extensions.Options.IOptions<PortalRoutingOptions> routingOpts) =>
+        {
+            await httpContext.SignOutAsync(PlatformAuthSchemes.EnterpriseCookie);
+
+            var postLogout = httpContext.Request.Query["post_logout_redirect_uri"].FirstOrDefault();
+            if (oidc.IsValidPostLogoutRedirectUri(postLogout))
+            {
+                return Results.Redirect(postLogout!);
+            }
+
+            return Results.Redirect($"{routingOpts.Value.ManagementBasePath.TrimEnd('/')}/login");
+        }).AllowAnonymous();
+    }
+
+    private static string AppendQueryError(string redirectUri, string error, string? description, string? state)
+    {
+        var sep = redirectUri.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        var target = $"{redirectUri}{sep}error={Uri.EscapeDataString(error)}";
+        if (!string.IsNullOrWhiteSpace(description))
+        {
+            target += $"&error_description={Uri.EscapeDataString(description)}";
+        }
+        if (!string.IsNullOrWhiteSpace(state))
+        {
+            target += $"&state={Uri.EscapeDataString(state)}";
+        }
+        return target;
     }
 
     private static async Task SignInCustomerCookieAsync(HttpContext httpContext, CustomerUser user)
