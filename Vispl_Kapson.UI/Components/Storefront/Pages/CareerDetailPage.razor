@@ -1,0 +1,145 @@
+@page "/careers/{Slug}"
+@inject ICareersManager Careers
+
+<PageTitle>@(Opening is null ? "Position Not Found" : $"{Opening.Title} | Careers at Kapson")</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+
+    @if (IsLoading)
+    {
+        <section class="ks-section">
+            <div class="ks-wrap"><p style="color:var(--ks-muted);">Loading role details…</p></div>
+        </section>
+    }
+    else if (Opening is null)
+    {
+        <section class="ks-section">
+            <div class="ks-wrap ks-career-empty">
+                <span class="ks-kicker">Careers at Kapson</span>
+                <h1>This position is no longer open</h1>
+                <p>The role may have been filled or closed recently. Explore our other open positions across stores and head office.</p>
+                <a class="ks-btn ks-btn-dark" href="/careers">View All Open Positions</a>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="ks-career-detail-hero">
+            <div class="ks-wrap">
+                <a class="ks-career-back" href="/careers">← All Open Positions</a>
+                <span class="ks-kicker ks-kicker-light" style="margin-top:16px;">@Opening.Department</span>
+                <h1>@Opening.Title</h1>
+                <div class="ks-career-meta-pills">
+                    <span>@Opening.Location</span>
+                    <span>@Opening.EmploymentType</span>
+                    <span>@Opening.WorkMode</span>
+                    @if (!string.IsNullOrWhiteSpace(Opening.Experience))
+                    {
+                        <span>@Opening.Experience</span>
+                    }
+                    @if (Opening.ExpiresOn.HasValue)
+                    {
+                        <span>Closes @Opening.ExpiresOn.Value.ToString("d MMM yyyy")</span>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section">
+            <div class="ks-wrap">
+                @if (!Opening.IsLiveHrms)
+                {
+                    <div class="ks-career-banner" role="status">
+                        <strong>Notice:</strong> Our live recruitment system is temporarily reconnecting. You may review the role summary below and try applying shortly.
+                    </div>
+                }
+
+                <div class="ks-career-detail-grid">
+                    <article class="ks-career-prose">
+                        <h2>About the Role</h2>
+                        <p class="ks-career-lead">@Opening.Summary</p>
+
+                        @if (Opening.Responsibilities.Count > 0)
+                        {
+                            <h2>What You'll Do</h2>
+                            <ul>
+                                @foreach (var item in Opening.Responsibilities)
+                                {
+                                    <li>@item</li>
+                                }
+                            </ul>
+                        }
+
+                        @if (Opening.Requirements.Count > 0)
+                        {
+                            <h2>What You'll Bring</h2>
+                            <ul>
+                                @foreach (var item in Opening.Requirements)
+                                {
+                                    <li>@item</li>
+                                }
+                            </ul>
+                        }
+
+                        <h2>Why Kapson</h2>
+                        <p>
+                            For over three decades, Kapson has curated global fashion houses alongside signature private labels across North India.
+                            You will work with grounded retail leaders, modern systems, and measurable ownership from day one.
+                        </p>
+                    </article>
+
+                    <aside class="ks-career-apply-card">
+                        <span class="ks-kicker ks-kicker-accent">Role Ref · #@Opening.Id</span>
+                        <h3>Ready to apply?</h3>
+                        <p>
+                            Submit your résumé directly on kapson.com. Your application is recorded securely in VISPL HRMS,
+                            and you will receive an immediate reference number and candidate tracking invite.
+                        </p>
+
+                        <dl class="ks-career-card-facts">
+                            <div><dt>Department</dt><dd>@Opening.Department</dd></div>
+                            <div><dt>Location</dt><dd>@Opening.Location</dd></div>
+                            <div><dt>Work Mode</dt><dd>@Opening.WorkMode · @Opening.EmploymentType</dd></div>
+                            @if (!string.IsNullOrWhiteSpace(Opening.SalaryRange))
+                            {
+                                <div><dt>Compensation</dt><dd>@Opening.SalaryRange</dd></div>
+                            }
+                            @if (Opening.RequiredDocuments.Count > 0)
+                            {
+                                <div>
+                                    <dt>Documents</dt>
+                                    <dd>Résumé + @string.Join(", ", Opening.RequiredDocuments.Select(d => d.DisplayName))</dd>
+                                </div>
+                            }
+                        </dl>
+
+                        <a class="ks-btn ks-btn-dark" style="width:100%;" href="@($"/careers/{Opening.Slug}/apply")">
+                            Apply for This Role →
+                        </a>
+                        <a class="ks-btn ks-btn-outline" style="width:100%;margin-top:10px;" href="@OnboardingUrl" target="_blank" rel="noopener">
+                            Track Existing Application ↗
+                        </a>
+                    </aside>
+                </div>
+            </div>
+        </section>
+    }
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+
+    private PublicCareerOpeningDetailDto? Opening { get; set; }
+    private bool IsLoading { get; set; } = true;
+    private string OnboardingUrl => Careers.GetOnboardingTrackingUrl();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        IsLoading = true;
+        Opening = await Careers.GetOpeningDetailAsync(Slug);
+        IsLoading = false;
+    }
+}

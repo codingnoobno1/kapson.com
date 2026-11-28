@@ -1,6 +1,6 @@
 @page "/careers"
 @page "/kapson_home"
-@inject IStorefrontManager Storefront
+@inject ICareersManager Careers
 
 <PageTitle>Careers at Kapson | KAPSON</PageTitle>
 
@@ -17,7 +17,7 @@
                 <p>Join more than 1,500 people shaping enduring fashion retail, partner brand boutiques, and digital commerce across India.</p>
                 <div class="ks-hero-actions">
                     <a class="ks-btn ks-btn-light" href="#openings">Explore Open Positions</a>
-                    <a class="ks-btn ks-btn-outline-light" href="/stores">Explore Our Stores</a>
+                    <a class="ks-btn ks-btn-outline-light" href="@OnboardingUrl" target="_blank" rel="noopener">Track My Application ↗</a>
                 </div>
             </div>
         </div>
@@ -44,10 +44,41 @@
         <div class="ks-wrap">
             <div class="ks-section-head">
                 <div>
-                    <span class="ks-kicker">Open Positions · Kapson Storefront Catalog</span>
+                    <span class="ks-kicker">Open Positions · @(Feed?.SourceLabel ?? "Loading")</span>
                     <h2>Find work that moves you forward.</h2>
                 </div>
-                <a class="ks-text-action" href="mailto:careers@kapsons.com">Email Talent Desk →</a>
+                <a class="ks-text-action" href="@OnboardingUrl" target="_blank" rel="noopener">Candidate Onboarding Portal ↗</a>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Feed?.StatusNotice))
+            {
+                <div class="ks-career-banner" role="status">
+                    <strong>Note:</strong> @Feed.StatusNotice
+                </div>
+            }
+
+            <div class="ks-career-filters">
+                <input type="search"
+                       class="ks-career-input"
+                       placeholder="Search roles, skills, or teams..."
+                       @bind="SearchQuery"
+                       @bind:event="oninput" />
+
+                <select class="ks-career-select" @bind="SelectedLocation" aria-label="Filter by location">
+                    <option value="">All Locations</option>
+                    @foreach (var loc in Locations)
+                    {
+                        <option value="@loc">@loc</option>
+                    }
+                </select>
+
+                <select class="ks-career-select" @bind="SelectedWorkMode" aria-label="Filter by work mode">
+                    <option value="">All Work Modes</option>
+                    @foreach (var mode in WorkModes)
+                    {
+                        <option value="@mode">@mode</option>
+                    }
+                </select>
             </div>
 
             <div class="ks-tabs">
@@ -70,8 +101,9 @@
             else if (!VisibleOpenings.Any())
             {
                 <div class="ks-career-empty">
-                    <h3>No open positions in this department right now</h3>
-                    <p>Check back soon or send your résumé to careers@kapsons.com for upcoming flagship store and head-office roles.</p>
+                    <h3>No matching positions right now</h3>
+                    <p>Try clearing your filters or check back soon as new flagship store and head-office roles open.</p>
+                    <button type="button" class="ks-btn ks-btn-sm ks-btn-outline" @onclick="ClearFilters">Reset Filters</button>
                 </div>
             }
             else
@@ -82,18 +114,26 @@
                         <article class="ks-career-row">
                             <div>
                                 <span class="ks-kicker ks-kicker-accent" style="margin-bottom:6px;">@job.Department</span>
-                                <h3 style="margin:0 0 8px;font-family:var(--ks-serif);font-size:1.65rem;font-weight:400;">@job.Title</h3>
+                                <h3 style="margin:0 0 8px;font-family:var(--ks-serif);font-size:1.65rem;font-weight:400;">
+                                    <a href="@($"/careers/{job.Slug}")" class="ks-career-title-link">@job.Title</a>
+                                </h3>
                                 <p style="margin:0;color:#555;font-size:.87rem;line-height:1.65;max-width:640px;">@job.Summary</p>
                             </div>
                             <div style="font-size:.8rem;color:#3f3f42;display:grid;gap:4px;">
                                 <span><strong>Location:</strong> @job.Location</span>
                                 <span><strong>Mode:</strong> @job.WorkMode · @job.EmploymentType</span>
+                                @if (!string.IsNullOrWhiteSpace(job.Experience))
+                                {
+                                    <span><strong>Experience:</strong> @job.Experience</span>
+                                }
+                                @if (job.ExpiresOn.HasValue)
+                                {
+                                    <span><strong>Closes:</strong> @job.ExpiresOn.Value.ToString("d MMM yyyy")</span>
+                                }
                             </div>
                             <div class="ks-career-row-actions">
-                                <a class="ks-btn ks-btn-sm ks-btn-dark ks-career-apply"
-                                   href="@($"mailto:careers@kapsons.com?subject={Uri.EscapeDataString("Application: " + job.Title)}")">
-                                    Apply via Email →
-                                </a>
+                                <a class="ks-btn ks-btn-sm ks-btn-outline ks-career-apply" href="@($"/careers/{job.Slug}")">View Role</a>
+                                <a class="ks-btn ks-btn-sm ks-btn-dark ks-career-apply" href="@($"/careers/{job.Slug}/apply")">Apply →</a>
                             </div>
                         </article>
                     }
@@ -106,21 +146,65 @@
 </div>
 
 @code {
-    private IReadOnlyList<CareerOpeningSummaryDto> Openings { get; set; } = [];
+    [SupplyParameterFromQuery(Name = "location")] public string? LocationQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "dept")] public string? DeptQuery { get; set; }
+
+    private CareersFeedResultDto? Feed { get; set; }
+    private IReadOnlyList<PublicCareerOpeningSummaryDto> Openings => Feed?.Openings ?? [];
     private bool IsLoading { get; set; } = true;
     private string? SelectedDept { get; set; }
+    private string SelectedLocation { get; set; } = string.Empty;
+    private string SelectedWorkMode { get; set; } = string.Empty;
+    private string SearchQuery { get; set; } = string.Empty;
+
+    private string OnboardingUrl => Feed?.OnboardingTrackingUrl ?? Careers.GetOnboardingTrackingUrl();
 
     private IEnumerable<string> Departments =>
         Openings.Select(o => o.Department).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d);
 
-    private IEnumerable<CareerOpeningSummaryDto> VisibleOpenings =>
-        string.IsNullOrWhiteSpace(SelectedDept)
-            ? Openings
-            : Openings.Where(o => string.Equals(o.Department, SelectedDept, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<string> Locations =>
+        Openings.Select(o => o.Location).Where(l => !string.IsNullOrWhiteSpace(l)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(l => l);
+
+    private IEnumerable<string> WorkModes =>
+        Openings.Select(o => o.WorkMode).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(m => m);
+
+    private IEnumerable<PublicCareerOpeningSummaryDto> VisibleOpenings
+    {
+        get
+        {
+            IEnumerable<PublicCareerOpeningSummaryDto> q = Openings;
+            if (!string.IsNullOrWhiteSpace(SelectedDept))
+                q = q.Where(o => string.Equals(o.Department, SelectedDept, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(SelectedLocation))
+                q = q.Where(o => o.Location.Contains(SelectedLocation, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(SelectedWorkMode))
+                q = q.Where(o => string.Equals(o.WorkMode, SelectedWorkMode, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(SearchQuery))
+            {
+                var term = SearchQuery.Trim();
+                q = q.Where(o =>
+                    o.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    o.Department.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    o.Summary.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    o.Location.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            return q;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        Openings = await Storefront.GetPublishedCareersAsync();
+        Feed = await Careers.GetCareersFeedAsync();
+        if (!string.IsNullOrWhiteSpace(DeptQuery)) SelectedDept = DeptQuery;
+        if (!string.IsNullOrWhiteSpace(LocationQuery)) SelectedLocation = LocationQuery;
         IsLoading = false;
+    }
+
+    private void ClearFilters()
+    {
+        SelectedDept = null;
+        SelectedLocation = string.Empty;
+        SelectedWorkMode = string.Empty;
+        SearchQuery = string.Empty;
     }
 }

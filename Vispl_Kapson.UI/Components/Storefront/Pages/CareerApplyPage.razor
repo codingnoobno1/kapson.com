@@ -1,0 +1,312 @@
+@page "/careers/{Slug}/apply"
+@inject ICareersManager Careers
+
+<PageTitle>@(Opening is null ? "Apply | Kapson Careers" : $"Apply: {Opening.Title} | KAPSON")</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+
+    @if (IsLoading)
+    {
+        <section class="ks-section">
+            <div class="ks-wrap-narrow"><p style="color:var(--ks-muted);">Preparing application form…</p></div>
+        </section>
+    }
+    else if (Opening is null)
+    {
+        <section class="ks-section">
+            <div class="ks-wrap-narrow ks-career-empty">
+                <span class="ks-kicker">Careers at Kapson</span>
+                <h1>This position is not accepting applications</h1>
+                <p>It may have closed since you last checked.</p>
+                <a class="ks-btn ks-btn-dark" href="/careers">View All Open Positions</a>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="ks-career-detail-hero">
+            <div class="ks-wrap-narrow">
+                <a class="ks-career-back" href="@($"/careers/{Opening.Slug}")">← Back to Role Details</a>
+                <span class="ks-kicker ks-kicker-light" style="margin-top:16px;">@Opening.Department</span>
+                <h1>Apply: @Opening.Title</h1>
+                <div class="ks-career-meta-pills">
+                    <span>@Opening.Location</span>
+                    <span>@Opening.EmploymentType</span>
+                    <span>@Opening.WorkMode</span>
+                    @if (Opening.ExpiresOn.HasValue)
+                    {
+                        <span>Closes @Opening.ExpiresOn.Value.ToString("d MMM yyyy")</span>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section">
+            <div class="ks-wrap-narrow">
+                @if (SubmissionResult is { Succeeded: true })
+                {
+                    <div class="ks-career-confirm" role="status">
+                        <span class="ks-kicker ks-kicker-accent">Application Submitted</span>
+                        <h2>Thank you, @Form.FullName.</h2>
+                        <p class="ks-career-lead">
+                            Your application reference is <strong>@SubmissionResult.Reference</strong>.
+                            @(SubmissionResult.WasUpdate
+                                ? "We have updated your earlier submission for this position."
+                                : "Our talent team has received your profile in VISPL HRMS.")
+                        </p>
+                        <p style="color:#444;line-height:1.7;margin:14px 0 24px;">
+                            We have emailed <strong>@Form.Email</strong> a secure activation link so you can set your candidate password,
+                            track interview stages, accept offers, and complete joining formalities.
+                        </p>
+                        <div class="ks-hero-actions">
+                            <a class="ks-btn ks-btn-dark" href="@OnboardingUrl" target="_blank" rel="noopener">
+                                Track My Application ↗
+                            </a>
+                            <a class="ks-btn ks-btn-outline" href="/careers">Explore Other Positions</a>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @if (!Opening.IsLiveHrms)
+                    {
+                        <div class="ks-career-banner" role="alert">
+                            <strong>Recruitment service reconnecting:</strong> Submission requires our live VISPL HRMS backend. Please retry shortly or use the <a href="@OnboardingUrl" target="_blank" rel="noopener">Candidate Portal ↗</a>.
+                        </div>
+                    }
+
+                    <form class="ks-career-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+                        <div class="ks-career-form-section">
+                            <span class="ks-kicker">Step 1 · Candidate Details</span>
+                            <h2>About You</h2>
+
+                            <div class="ks-career-field">
+                                <label for="apply-name">Full Name *</label>
+                                <input id="apply-name" class="ks-career-input" @bind="Form.FullName" required maxlength="160" placeholder="Enter your full name" />
+                            </div>
+
+                            <div class="ks-form-row-2">
+                                <div class="ks-career-field">
+                                    <label for="apply-email">Email Address *</label>
+                                    <input id="apply-email" class="ks-career-input" type="email" @bind="Form.Email" required maxlength="256" placeholder="name@example.com" />
+                                </div>
+                                <div class="ks-career-field">
+                                    <label for="apply-phone">Phone Number *</label>
+                                    <input id="apply-phone" class="ks-career-input" type="tel" @bind="Form.Phone" required maxlength="20" placeholder="+91 98765 43210" />
+                                </div>
+                            </div>
+
+                            <div class="ks-form-row-2">
+                                <div class="ks-career-field">
+                                    <label for="apply-exp">Total Experience (Years)</label>
+                                    <input id="apply-exp" class="ks-career-input" type="number" step="0.5" min="0" max="60" @bind="Form.TotalExperienceYears" />
+                                </div>
+                                <div class="ks-career-field">
+                                    <label for="apply-loc">Current City / Location</label>
+                                    <input id="apply-loc" class="ks-career-input" @bind="Form.CurrentLocation" maxlength="180" placeholder="Chandigarh" />
+                                </div>
+                            </div>
+
+                            <div class="ks-form-row-2">
+                                <div class="ks-career-field">
+                                    <label for="apply-notice">Notice Period (Days)</label>
+                                    <input id="apply-notice" class="ks-career-input" type="number" min="0" max="365" @bind="Form.NoticePeriodDays" />
+                                </div>
+                                <div class="ks-career-field">
+                                    <label for="apply-ctc">Expected Annual CTC (INR)</label>
+                                    <input id="apply-ctc" class="ks-career-input" type="number" min="0" @bind="Form.ExpectedCtc" placeholder="Optional" />
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (Opening.ScreeningQuestions.Count > 0)
+                        {
+                            <div class="ks-career-form-section">
+                                <span class="ks-kicker">Step 2 · Role Questions</span>
+                                <h2>A Few Questions</h2>
+                                @foreach (var q in Opening.ScreeningQuestions)
+                                {
+                                    var key = q.Key;
+                                    <div class="ks-career-field">
+                                        <label>@q.Prompt @(q.IsRequired ? "*" : "")</label>
+                                        @if (q.Options.Count > 0)
+                                        {
+                                            <select class="ks-career-select" required="@q.IsRequired" @onchange="args => SetAnswer(key, args)">
+                                                <option value="">Select an option…</option>
+                                                @foreach (var opt in q.Options)
+                                                {
+                                                    <option value="@opt">@opt</option>
+                                                }
+                                            </select>
+                                        }
+                                        else
+                                        {
+                                            <input class="ks-career-input" required="@q.IsRequired" maxlength="500" @onchange="args => SetAnswer(key, args)" />
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="ks-career-form-section">
+                            <span class="ks-kicker">Documents</span>
+                            <h2>Résumé &amp; Supporting Files</h2>
+                            <p style="margin:0 0 18px;color:var(--ks-muted);font-size:.84rem;">
+                                Accepted formats: PDF, DOC, DOCX, PNG or JPEG. Maximum 10 MB per file.
+                            </p>
+
+                            <div class="ks-career-upload">
+                                <label>Résumé (Required) *</label>
+                                <InputFile OnChange="args => OnFileSelected(CareerDocumentRules.ResumeCategory, args)"
+                                           accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" />
+                                @if (SelectedFiles.TryGetValue(CareerDocumentRules.ResumeCategory, out var resume))
+                                {
+                                    <span class="ks-career-file-pill">Attached: @resume.Name (@FormatKb(resume.Size))</span>
+                                }
+                            </div>
+
+                            @foreach (var doc in Opening.RequiredDocuments)
+                            {
+                                var code = doc.CategoryCode;
+                                <div class="ks-career-upload">
+                                    <label>@doc.DisplayName (Required) *</label>
+                                    <InputFile OnChange="args => OnFileSelected(code, args)"
+                                               accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" />
+                                    @if (SelectedFiles.TryGetValue(code, out var picked))
+                                    {
+                                        <span class="ks-career-file-pill">Attached: @picked.Name (@FormatKb(picked.Size))</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <label class="ks-career-consent">
+                            <input type="checkbox" @bind="Form.ConsentGranted" />
+                            <span>
+                                I agree that Kapson Retail may store and process the information and documents I have provided
+                                inside VISPL HRMS for evaluating my application and onboarding.
+                            </span>
+                        </label>
+
+                        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                        {
+                            <div class="ks-career-error" role="alert">@ErrorMessage</div>
+                        }
+
+                        <button type="submit" class="ks-btn ks-btn-dark" style="width:100%;" disabled="@IsSubmitting">
+                            @(IsSubmitting ? "Submitting Application…" : "Submit Application →")
+                        </button>
+                    </form>
+                }
+            </div>
+        </section>
+    }
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+
+    private PublicCareerOpeningDetailDto? Opening { get; set; }
+    private bool IsLoading { get; set; } = true;
+    private bool IsSubmitting { get; set; }
+    private string? ErrorMessage { get; set; }
+    private CareerApplicationResultDto? SubmissionResult { get; set; }
+
+    private readonly CareerApplicationSubmitRequest Form = new();
+    private readonly Dictionary<string, IBrowserFile> SelectedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    private string OnboardingUrl => Careers.GetOnboardingTrackingUrl();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        IsLoading = true;
+        ErrorMessage = null;
+        Opening = await Careers.GetOpeningDetailAsync(Slug);
+        IsLoading = false;
+    }
+
+    private void SetAnswer(string key, ChangeEventArgs args) =>
+        Form.Answers[key] = args.Value?.ToString() ?? string.Empty;
+
+    private void OnFileSelected(string category, InputFileChangeEventArgs args)
+    {
+        ErrorMessage = null;
+        var file = args.FileCount > 0 ? args.File : null;
+        if (file is null)
+        {
+            SelectedFiles.Remove(category);
+            return;
+        }
+
+        if (file.Size > CareerDocumentRules.MaximumFileBytes)
+        {
+            ErrorMessage = $"{file.Name} exceeds the 10 MB maximum file size.";
+            SelectedFiles.Remove(category);
+            return;
+        }
+
+        SelectedFiles[category] = file;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (IsSubmitting || Opening is null) return;
+
+        ErrorMessage = null;
+        if (!SelectedFiles.ContainsKey(CareerDocumentRules.ResumeCategory))
+        {
+            ErrorMessage = "Please attach your résumé before submitting.";
+            return;
+        }
+
+        IsSubmitting = true;
+        var buffers = new List<MemoryStream>();
+        try
+        {
+            var uploads = new List<CareerApplicationUploadFile>();
+            foreach (var (category, browserFile) in SelectedFiles)
+            {
+                await using var readStream = browserFile.OpenReadStream(CareerDocumentRules.MaximumFileBytes);
+                var mem = new MemoryStream();
+                await readStream.CopyToAsync(mem);
+                mem.Position = 0;
+                buffers.Add(mem);
+
+                uploads.Add(new CareerApplicationUploadFile(
+                    category,
+                    browserFile.Name,
+                    string.IsNullOrWhiteSpace(browserFile.ContentType) ? "application/octet-stream" : browserFile.ContentType,
+                    mem.Length,
+                    mem));
+            }
+
+            var result = await Careers.SubmitApplicationAsync(Opening.Slug, Form, uploads);
+            if (result.Succeeded)
+            {
+                SubmissionResult = result;
+            }
+            else
+            {
+                ErrorMessage = result.ErrorMessage ?? "Your application could not be submitted. Please check your entries.";
+            }
+        }
+        catch (Exception)
+        {
+            ErrorMessage = "Something went wrong uploading your documents. Please try again.";
+        }
+        finally
+        {
+            foreach (var mem in buffers)
+            {
+                await mem.DisposeAsync();
+            }
+            IsSubmitting = false;
+        }
+    }
+
+    private static string FormatKb(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024d * 1024d):0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+}

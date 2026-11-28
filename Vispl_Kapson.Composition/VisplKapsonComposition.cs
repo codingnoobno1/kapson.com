@@ -5,12 +5,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Vispl_Kapson.Api.Controllers;
+using Vispl_Kapson.BM.Careers;
 using Vispl_Kapson.BM.Enterprise;
 using Vispl_Kapson.BM.ITF;
 using Vispl_Kapson.BM.Storefront;
 using Vispl_Kapson.Contracts.Caching;
+using Vispl_Kapson.Contracts.Careers;
 using Vispl_Kapson.Contracts.Platform;
 using Vispl_Kapson.DL.Caching;
+using Vispl_Kapson.DL.Careers;
 using Vispl_Kapson.DL.Enterprise;
 using Vispl_Kapson.DL.ITF;
 using Vispl_Kapson.DL.Storefront;
@@ -39,8 +42,20 @@ public static class VisplKapsonComposition
         // 2. Data Layer (KapsonStoreDb + KapsonErpDb + Redis/Memory Cache Prep)
         services.AddPlatformData(configuration);
 
+        // 2b. Phase 0 Headless HRMS Careers BFF Gateway (server-to-server HTTPS, zero DB sharing)
+        services.Configure<CareersIntegrationOptions>(configuration.GetSection(CareersIntegrationOptions.SectionName));
+        services.AddHttpClient<IHrmsCareersGateway, HrmsCareersHttpGateway>((sp, client) =>
+        {
+            var opts = sp.GetRequiredService<IOptions<CareersIntegrationOptions>>().Value;
+            var baseUrl = string.IsNullOrWhiteSpace(opts.HrmsBaseUrl) ? "http://localhost:7000" : opts.HrmsBaseUrl.Trim();
+            if (!baseUrl.EndsWith('/')) baseUrl += "/";
+            client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(opts.TimeoutSeconds, 2, 60));
+        });
+
         // 3. Business Manager Layer (strictly isolates UI/API from DL/DbContexts)
         services.AddScoped<IStorefrontManager, StorefrontManager>();
+        services.AddScoped<ICareersManager, CareersManager>();
         services.AddScoped<IEnterprisePortalManager, EnterprisePortalManager>();
         services.AddScoped<IInfraDiagnosticsManager, InfraDiagnosticsManager>();
 
