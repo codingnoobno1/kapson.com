@@ -329,6 +329,7 @@ public static class PlatformIdentityExtensions
             [FromForm] string userName,
             [FromForm] string password,
             [FromForm] string? returnUrl,
+            [FromForm] string? targetPortal,
             SignInManager<EnterpriseUser> signInManager,
             UserManager<EnterpriseUser> userManager,
             EnterpriseIdentityDbContext db,
@@ -339,10 +340,15 @@ public static class PlatformIdentityExtensions
             if (user is null || !user.IsActive)
                 return Results.Redirect($"{basePath}/login?error=invalid");
 
+            TenantChannelPolicyEntity? policy = null;
+            if (!string.IsNullOrWhiteSpace(user.TenantKey))
+            {
+                policy = await db.TenantChannelPolicies.AsNoTracking()
+                    .SingleOrDefaultAsync(t => t.TenantKey == user.TenantKey);
+            }
+
             if (user.Portal != AccountPortal.Platform && !string.IsNullOrWhiteSpace(user.TenantKey))
             {
-                var policy = await db.TenantChannelPolicies.AsNoTracking()
-                    .SingleOrDefaultAsync(t => t.TenantKey == user.TenantKey);
                 if (policy is null || !policy.IsActive || !IsPortalEnabled(policy, user.Portal))
                     return Results.Redirect($"{basePath}/login?error=disabled");
             }
@@ -359,14 +365,14 @@ public static class PlatformIdentityExtensions
             if (user.MustChangePassword)
                 return Results.Redirect($"{basePath}/change-password");
 
-            if (!string.IsNullOrWhiteSpace(returnUrl) &&
-                returnUrl.StartsWith("/", StringComparison.Ordinal) &&
-                !returnUrl.StartsWith("//", StringComparison.Ordinal))
-            {
-                return Results.Redirect(returnUrl);
-            }
+            var destination = PortalLandingResolver.ResolvePostLoginRedirect(
+                user.Portal,
+                returnUrl,
+                targetPortal,
+                policy,
+                routingOpts.Value);
 
-            return Results.Redirect(basePath);
+            return Results.Redirect(destination);
         }).AllowAnonymous();
 
         enterprise.MapPost("/change-password", async (

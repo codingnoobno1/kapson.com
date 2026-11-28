@@ -2,15 +2,16 @@
 @attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
 @inject AuthenticationStateProvider AuthState
 @inject IEnterpriseAccessAccountService AccessService
+@inject NavigationManager Navigation
 @inject IOptions<PortalRoutingOptions> Routing
 
-<PageTitle>Kapson Management Hub (/kapmanage)</PageTitle>
+<PageTitle>Choose Workspace | Kapson Enterprise</PageTitle>
 
 <div class="admin-app">
     <ManageContextBar />
     <header class="admin-header">
         <div class="admin-header-bar">
-            <a class="admin-brand" href="/kapmanage">Vispl_Kapson · Management Hub</a>
+            <a class="admin-brand" href="/kapmanage">KAPSON · Enterprise Portal Chooser</a>
             <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen">
                 @(MenuOpen ? "Close ✕" : "Menu ☰")
             </button>
@@ -19,23 +20,18 @@
             @if (UserPortal == AccountPortal.Platform)
             {
                 <a href="/kapmanage/admin/dashboard" @onclick="() => MenuOpen = false">Platform Admin</a>
-                <a href="/kapmanage/director" @onclick="() => MenuOpen = false">Director</a>
-                <a href="/kapmanage/erp" @onclick="() => MenuOpen = false">ERP</a>
-                <a href="/kapmanage/finance" @onclick="() => MenuOpen = false">FinSys</a>
-                <a href="/kapmanage/vm" @onclick="() => MenuOpen = false">VM &amp; PSPD</a>
-                <a href="/kapmanage/pos" @onclick="() => MenuOpen = false">POS</a>
+                <a href="/kapmanage/admin/accounts" @onclick="() => MenuOpen = false">Accounts &amp; RBAC</a>
+                <a href="/kapmanage/admin/audit" @onclick="() => MenuOpen = false">Audit Log</a>
+                <a href="/kapmanage/admin/infra" @onclick="() => MenuOpen = false">Infra &amp; Health</a>
             }
-            else
+            else if (VisiblePortals.Count == 1)
             {
-                @foreach (var p in VisiblePortals)
-                {
-                    <a href="@ResolveHref(p)" @onclick="() => MenuOpen = false">@p.Title</a>
-                }
+                <a href="@ResolveHref(VisiblePortals[0])" class="active" @onclick="() => MenuOpen = false">@VisiblePortals[0].Title</a>
             }
-            <a href="/" target="_blank">kapson.com Storefront ↗</a>
+            <a href="/" target="_blank">kapson.com ↗</a>
         </nav>
         <div class="admin-user-menu @(MenuOpen ? "open" : null)">
-            <span>@DisplayName (@UserPortal)</span>
+            <span>@DisplayName</span>
             <form method="post" action="/identity/kapmanage/logout">
                 <AntiforgeryToken />
                 <button type="submit">Sign out</button>
@@ -44,51 +40,114 @@
     </header>
 
     <main class="admin-page">
-        <div class="admin-page-heading">
-            <div>
-                <span class="admin-kicker">STRICT RBAC PORTAL GATEWAY · 16 SCOPE DOC PORTALS · DOMAIN CHANGEABLE</span>
-                <h1>Authorized Management Portals</h1>
-                <p>
-                    Showing <strong>@FilteredPortals.Count</strong> authorized portal(s) for <strong>@UserPortal</strong>
-                    under <code>@(Policy?.ManagementDomain ?? Policy?.ManagementPath ?? "/kapmanage")</code>.
-                    Every portal maps to Kapsons Retail ERP Scope Document (17 Phase 1/2 modules + 12 functional areas) and can be toggled live in SQL.
-                </p>
-            </div>
-            @if (VisiblePortals.Count > 3)
-            {
-                <div style="min-width:240px;">
-                    <input style="width:100%;min-height:42px;padding:8px 12px;border:1px solid #ccd3df;border-radius:9px;background:#fff;font-size:.84rem;"
-                           placeholder="Filter portals (e.g. PSPD, FinSys, POS)..."
-                           @bind="SearchQuery" @bind:event="oninput" />
-                </div>
-            }
-        </div>
-
-        @foreach (var group in FilteredPortals.GroupBy(p => p.Group))
+        @if (UserPortal != AccountPortal.Platform && VisiblePortals.Count == 1)
         {
-            <section style="margin-bottom:36px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #dfe4ee;">
-                    <h2 style="margin:0;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#4c5872;">@group.Key</h2>
-                    <small style="color:#7a8497;font-size:.74rem;">@group.Count() @(group.Count() == 1 ? "portal" : "portals")</small>
-                </div>
-                <div class="portal-hub-grid">
-                    @foreach (var portal in group)
-                    {
-                        <a class="portal-card" href="@ResolveHref(portal)">
-                            <div class="portal-card-top">
-                                <span class="portal-code">@portal.Code</span>
-                                <span class="portal-badge">@portal.Badge</span>
-                            </div>
-                            <h2>@portal.Title</h2>
-                            <p>@portal.Subtitle</p>
-                            <div class="portal-card-foot">
-                                <span>Open @portal.Title</span>
-                                <span>→</span>
-                            </div>
-                        </a>
-                    }
+            var own = VisiblePortals[0];
+            <section class="admin-panel" style="max-width:680px;margin:24px auto;padding:42px;">
+                <span class="admin-kicker">AUTHORIZED ENTERPRISE WORKSPACE</span>
+                <h1 style="margin:10px 0 12px;font-family:Georgia,serif;font-size:2.3rem;font-weight:500;">@own.Title</h1>
+                <p style="margin:0 0 28px;color:#5c667d;line-height:1.65;">@own.Subtitle</p>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                    <a class="admin-button primary" href="@ResolveHref(own)">Open @own.Title →</a>
+                    <a class="admin-button secondary" href="/" target="_blank">View kapson.com Storefront ↗</a>
                 </div>
             </section>
+        }
+        else
+        {
+            <div class="admin-page-heading">
+                <div>
+                    <span class="admin-kicker">KAPSON ENTERPRISE WORKSPACES</span>
+                    <h1>Choose a Portal to Navigate</h1>
+                    <p>
+                        Select any enabled business workspace below or jump directly using the quick selector.
+                        Only portals authorized for <strong>@DisplayName</strong> are accessible.
+                    </p>
+                </div>
+            </div>
+
+            <section class="portal-chooser-toolbar">
+                <div class="portal-quick-jump">
+                    <select aria-label="Choose portal to navigate" @bind="QuickJumpPortalPath">
+                        <option value="">Jump directly to a portal...</option>
+                        @foreach (var grp in VisiblePortals.GroupBy(p => p.Group))
+                        {
+                            <optgroup label="@grp.Key">
+                                @foreach (var p in grp)
+                                {
+                                    <option value="@p.DefaultPath">@p.Title (@p.Code)</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                    <button type="button"
+                            class="admin-button primary"
+                            disabled="@string.IsNullOrWhiteSpace(QuickJumpPortalPath)"
+                            @onclick="JumpToSelectedPortal">
+                        Open Selected Portal →
+                    </button>
+                </div>
+                <div style="min-width:250px;">
+                    <input style="width:100%;min-height:42px;padding:8px 14px;border:1px solid #ccd3df;border-radius:9px;background:#f8faff;font-size:.84rem;"
+                           placeholder="Search workspaces (e.g. Finance, POS, HR)..."
+                           @bind="SearchQuery" @bind:event="oninput" />
+                </div>
+            </section>
+
+            <div class="portal-filter-tabs" role="tablist" aria-label="Filter portals by category">
+                <button type="button"
+                        class="portal-filter-tab @(ActiveGroup is null ? "active" : null)"
+                        @onclick="() => ActiveGroup = null">
+                    All Portals (@VisiblePortals.Count)
+                </button>
+                @foreach (var groupName in PortalGroups)
+                {
+                    var grp = groupName;
+                    var count = VisiblePortals.Count(p => p.Group == grp);
+                    <button type="button"
+                            class="portal-filter-tab @(ActiveGroup == grp ? "active" : null)"
+                            @onclick="() => ActiveGroup = grp">
+                        @grp (@count)
+                    </button>
+                }
+            </div>
+
+            @if (FilteredPortals.Count == 0)
+            {
+                <section class="admin-panel admin-empty-state">
+                    <h2>No matching workspaces</h2>
+                    <p>Try clearing your search term or selecting All Portals above.</p>
+                </section>
+            }
+            else
+            {
+                @foreach (var group in FilteredPortals.GroupBy(p => p.Group))
+                {
+                    <section style="margin-bottom:34px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #dfe4ee;">
+                            <h2 style="margin:0;font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:#4c5872;">@group.Key</h2>
+                            <small style="color:#7a8497;font-size:.74rem;">@group.Count() @(group.Count() == 1 ? "workspace" : "workspaces")</small>
+                        </div>
+                        <div class="portal-hub-grid">
+                            @foreach (var portal in group)
+                            {
+                                <a class="portal-card" href="@ResolveHref(portal)">
+                                    <div class="portal-card-top">
+                                        <span class="portal-code">@portal.Code</span>
+                                        <span class="portal-badge">@portal.Group.Split(' ')[0].TrimEnd(',')</span>
+                                    </div>
+                                    <h2>@portal.Title</h2>
+                                    <p>@portal.Subtitle</p>
+                                    <div class="portal-card-foot">
+                                        <span>Open Workspace</span>
+                                        <span>→</span>
+                                    </div>
+                                </a>
+                            }
+                        </div>
+                    </section>
+                }
+            }
         }
     </main>
 </div>
@@ -98,16 +157,20 @@
     private AccountPortal UserPortal = AccountPortal.Erp;
     private TenantChannelPolicyDto? Policy;
     private List<PortalDescriptor> VisiblePortals = [];
+    private List<string> PortalGroups = [];
+    private string? ActiveGroup;
     private string SearchQuery = string.Empty;
+    private string QuickJumpPortalPath = string.Empty;
     private bool MenuOpen;
 
-    private List<PortalDescriptor> FilteredPortals => string.IsNullOrWhiteSpace(SearchQuery)
-        ? VisiblePortals
-        : VisiblePortals.Where(p =>
+    private List<PortalDescriptor> FilteredPortals => VisiblePortals
+        .Where(p => string.IsNullOrWhiteSpace(ActiveGroup) || p.Group == ActiveGroup)
+        .Where(p => string.IsNullOrWhiteSpace(SearchQuery) ||
             p.Title.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
             p.Subtitle.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
             p.Code.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
-            p.Group.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            p.Group.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -121,6 +184,17 @@
         VisiblePortals = PortalRegistry.All
             .Where(IsAuthorizedAndEnabled)
             .ToList();
+
+        PortalGroups = VisiblePortals
+            .Select(p => p.Group)
+            .Distinct()
+            .ToList();
+    }
+
+    private void JumpToSelectedPortal()
+    {
+        if (string.IsNullOrWhiteSpace(QuickJumpPortalPath)) return;
+        Navigation.NavigateTo(Routing.Value.ManagementPath(QuickJumpPortalPath));
     }
 
     private bool IsAuthorizedAndEnabled(PortalDescriptor portal)
@@ -150,7 +224,7 @@
             if (!enabled) return false;
         }
 
-        // Strict RBAC: Platform Admin can inspect all enabled portals; every other account sees ONLY its own portal.
+        // Strict RBAC: Platform Admin can choose across enabled portals; every other account sees ONLY its own portal.
         return UserPortal == AccountPortal.Platform || UserPortal == portal.Portal;
     }
 

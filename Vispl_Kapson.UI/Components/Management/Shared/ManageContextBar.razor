@@ -1,17 +1,39 @@
 @inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+@inject IOptions<PortalRoutingOptions> Routing
 
 <div class="manage-context-strip">
     <div class="manage-context-chips">
-        <span class="manage-chip gold">KAPSON MANAGEMENT</span>
-        <span class="manage-chip">Company: @Companies</span>
-        <span class="manage-chip">Store Scope: @Stores</span>
-        <span class="manage-chip">Brand Scope: @Brands</span>
-        <span class="manage-chip">FY: @FinancialYears</span>
+        <span class="manage-chip gold">KAPSON ENTERPRISE</span>
+        <span class="manage-chip">@Companies</span>
+        <span class="manage-chip">Store: @Stores</span>
+        <span class="manage-chip">Brand: @Brands</span>
+        <span class="manage-chip">@FinancialYears</span>
     </div>
     <div class="manage-context-chips">
-        <span>Portal: <strong>@Portal</strong> · @PermissionCount permissions</span>
-        <a href="/kapmanage" style="color:#f5c85b;font-weight:750;">All Portals</a>
-        <a href="/" style="color:#dbe5fa;">Storefront ↗</a>
+        @if (IsPlatformAdmin)
+        {
+            <div class="manage-portal-switcher">
+                <select aria-label="Switch active portal" @onchange="OnSwitchPortal">
+                    <option value="">Switch Portal…</option>
+                    @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
+                    {
+                        <optgroup label="@grp.Key">
+                            @foreach (var p in grp)
+                            {
+                                <option value="@p.DefaultPath">@p.Title</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <a href="/kapmanage" style="color:#f5c85b;font-weight:750;">Portal Chooser</a>
+        }
+        else
+        {
+            <span>Workspace: <strong>@PortalLabel</strong></span>
+        }
+        <a href="/" style="color:#dbe5fa;" target="_blank">kapson.com ↗</a>
     </div>
 </div>
 
@@ -20,23 +42,33 @@
     private string Stores = "All Stores";
     private string Brands = "All Brands";
     private string FinancialYears = "FY2026-27";
-    private string Portal = "Enterprise";
-    private int PermissionCount;
+    private string PortalLabel = "Enterprise";
+    private bool IsPlatformAdmin;
 
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         if (user.Identity?.IsAuthenticated != true) return;
 
-        Portal = user.FindFirst("account_portal")?.Value ?? "Enterprise";
-        Companies = FormatScope(user.FindFirst("allowed_companies")?.Value, "All Companies");
+        if (Enum.TryParse<AccountPortal>(user.FindFirst("account_portal")?.Value, out var portal))
+        {
+            IsPlatformAdmin = portal == AccountPortal.Platform;
+            PortalLabel = PortalRegistry.All.FirstOrDefault(p => p.Portal == portal)?.Title ?? portal.ToString();
+        }
+
+        Companies = FormatScope(user.FindFirst("allowed_companies")?.Value, "KAPSON-RETAIL");
         Stores = FormatScope(user.FindFirst("allowed_stores")?.Value, "All Stores");
         Brands = FormatScope(user.FindFirst("allowed_brands")?.Value, "All Brands");
         FinancialYears = FormatScope(user.FindFirst("allowed_fys")?.Value, "FY2026-27");
-        PermissionCount = user.FindAll("permission").Count();
+    }
+
+    private void OnSwitchPortal(ChangeEventArgs e)
+    {
+        var path = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        Navigation.NavigateTo(Routing.Value.ManagementPath(path));
     }
 
     private static string FormatScope(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) || value == "*" ? fallback : value;
 }
-

@@ -1,35 +1,64 @@
 @page "/kapmanage/login"
 @page "/admin"
+@implements IAsyncDisposable
 @inject AuthenticationStateProvider AuthState
-@inject IHostEnvironment Environment
+@inject NavigationManager Navigation
+@inject IOptions<PortalRoutingOptions> Routing
 
-<PageTitle>Sign In | Kapson Management (/kapmanage)</PageTitle>
+<PageTitle>Sign In | Kapson Enterprise Management</PageTitle>
 
 <main class="vertex-login-shell">
     <div class="vertex-login-frame">
-        <section class="vertex-login-intro">
-            <div class="vertex-login-shape shape-one"></div>
-            <div class="vertex-login-shape shape-two"></div>
+        <section class="vertex-login-intro" aria-label="Kapson Enterprise Highlights">
+            <div class="login-slideshow" aria-hidden="true">
+                @for (var i = 0; i < Slides.Length; i++)
+                {
+                    var slide = Slides[i];
+                    <div class="login-slide @(i == ActiveSlideIndex ? "is-active" : null)">
+                        <img src="@slide.ImageUrl" alt="@slide.ImageAlt" loading="@(i == 0 ? "eager" : "lazy")" />
+                    </div>
+                }
+            </div>
+            <div class="login-slide-scrim" aria-hidden="true"></div>
+
             <div class="vertex-login-intro-content">
                 <div class="vertex-login-brand">
                     <span class="vertex-hr-mark" aria-hidden="true"><i></i><i></i><i></i></span>
                     <div>
-                        <strong><b>KAPSON</b> Management</strong>
-                        <small>Unified Retail ERP · VISPL FinSys · HRMS · Dynamic Storefront Control</small>
+                        <strong><b>KAPSON</b> Enterprise</strong>
+                        <small>Unified Retail ERP · VISPL FinSys · HRMS · Commerce</small>
                     </div>
                 </div>
 
-                <div class="vertex-login-welcome">
-                    <h1><strong>One Secure Gate.</strong><span>16 Strict RBAC Portals.</span></h1>
-                    <p>Sign in once to access only the portals and organizational scopes authorized for your role — Director/CXO, Retail ERP, Finance/FinSys, WMS &amp; Production, Store Ops, Visual Merchandising, Store Projects, POS, Marketing &amp; Loyalty, Brand Partner, Fixed Assets, Security &amp; IT, Compliance &amp; QC, HR, and ESS.</p>
-                    <ul>
-                        <li><span aria-hidden="true">⌘</span>2-DB Auth Separation (EnterpriseAuthDb ≠ CustomerAuthDb)</li>
-                        <li><span aria-hidden="true">◇</span>Non-name User ID enforcement (§4.4) + Live RBAC claims</li>
-                        <li><span aria-hidden="true">↗</span>Domain-changeable entry (/kapmanage → manage.kapson.com)</li>
-                    </ul>
-                </div>
+                <div class="login-slide-copy-stage">
+                    @for (var i = 0; i < Slides.Length; i++)
+                    {
+                        var slide = Slides[i];
+                        <div class="login-slide-caption @(i == ActiveSlideIndex ? "is-active" : null)">
+                            <span class="login-slide-tag">@slide.Kicker</span>
+                            <h1>@slide.HeadingLead <em>@slide.HeadingAccent</em></h1>
+                            <p>@slide.Description</p>
+                        </div>
+                    }
 
-                <div class="vertex-login-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="login-slideshow-controls">
+                        <div class="login-slide-dots" role="tablist" aria-label="Slideshow navigation">
+                            @for (var i = 0; i < Slides.Length; i++)
+                            {
+                                var idx = i;
+                                <button type="button"
+                                        class="login-slide-dot @(idx == ActiveSlideIndex ? "is-active" : null)"
+                                        aria-label="Show slide @(idx + 1)"
+                                        aria-selected="@(idx == ActiveSlideIndex)"
+                                        @onclick="() => SelectSlide(idx)"></button>
+                            }
+                        </div>
+                        <div class="login-slide-arrows">
+                            <button type="button" class="login-slide-arrow" aria-label="Previous slide" @onclick="PrevSlide">‹</button>
+                            <button type="button" class="login-slide-arrow" aria-label="Next slide" @onclick="NextSlide">›</button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -39,11 +68,44 @@
                 <div class="vertex-login-form">
                     <span class="vertex-login-kicker">ACTIVE ENTERPRISE SESSION</span>
                     <h2>Welcome back, @SignedInName</h2>
-                    <p>Signed in to the <strong>@SignedInPortal</strong> portal.</p>
+                    <p>You are currently signed in under the <strong>@SignedInPortalLabel</strong> role.</p>
                     <span class="vertex-login-rule"></span>
-                    <a class="vertex-signin-button" href="@(MustChangePassword ? "/kapmanage/change-password" : "/kapmanage")">
-                        @(MustChangePassword ? "Set Private Password" : "Open /kapmanage Portal Hub")
-                    </a>
+
+                    @if (MustChangePassword)
+                    {
+                        <a class="vertex-signin-button" href="/kapmanage/change-password">Set Your Private Password →</a>
+                    }
+                    else if (SignedInPortal == AccountPortal.Platform)
+                    {
+                        <label>
+                            <span>Choose Portal to Open</span>
+                            <span class="vertex-input-wrap">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+                                <select @bind="ActiveSessionTargetPortal">
+                                    <option value="">Open Portal Chooser (/kapmanage)</option>
+                                    @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
+                                    {
+                                        <optgroup label="@grp.Key">
+                                            @foreach (var p in grp)
+                                            {
+                                                <option value="@p.DefaultPath">@p.Title</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                            </span>
+                        </label>
+                        <button type="button" class="vertex-signin-button" @onclick="NavigateActiveSession">
+                            Continue to Selected Workspace →
+                        </button>
+                    }
+                    else
+                    {
+                        <a class="vertex-signin-button" href="@ResolveOwnPortalHref()">
+                            Open @SignedInPortalLabel →
+                        </a>
+                    }
+
                     <form method="post" action="/identity/kapmanage/logout">
                         <AntiforgeryToken />
                         <button type="submit" class="admin-button secondary" style="width:100%;">Sign out and switch account</button>
@@ -55,23 +117,24 @@
                 <form class="vertex-login-form" method="post" action="/identity/kapmanage/login">
                     <AntiforgeryToken />
                     <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-                    <span class="vertex-login-kicker">ENTERPRISE &amp; VENDOR AUTHENTICATION</span>
-                    <h2>Sign in to /kapmanage</h2>
-                    <p>Enter your opaque Kapson Enterprise User ID (non-name policy §4.4).</p>
+                    <span class="vertex-login-kicker">KAPSON ENTERPRISE GATEWAY</span>
+                    <h2>Sign in to your workspace</h2>
+                    <p>One secure sign-in for Kapson retail teams, executives, and authorized brand partners.</p>
                     <span class="vertex-login-rule"></span>
 
                     @if (!string.IsNullOrWhiteSpace(ErrorMessage))
                     {
-                        <div class="vertex-login-error">@ErrorMessage</div>
+                        <div class="vertex-login-error" role="alert">@ErrorMessage</div>
                     }
 
                     <label>
-                        <span>Enterprise / Partner User ID</span>
+                        <span>Enterprise User ID</span>
                         <span class="vertex-input-wrap">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
-                            <input name="userName" autocomplete="username" placeholder="KPS-ADM-0001" required autofocus />
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" /></svg>
+                            <input name="userName" autocomplete="username" placeholder="Enter your assigned User ID" required autofocus />
                         </span>
                     </label>
+
                     <label>
                         <span>Password</span>
                         <span class="vertex-input-wrap">
@@ -80,26 +143,36 @@
                         </span>
                     </label>
 
-                    <div class="vertex-login-session">
-                        <span><i></i>Protected SQL-backed Enterprise Identity</span>
-                        <small>8-hour sliding session</small>
-                    </div>
-                    <button class="vertex-signin-button" type="submit">Sign in to Kapson Management →</button>
+                    <label>
+                        <span>Destination Portal</span>
+                        <span class="vertex-input-wrap">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+                            <select name="targetPortal">
+                                <option value="auto" selected>Auto-detect my authorized portal (Recommended)</option>
+                                @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
+                                {
+                                    <optgroup label="@grp.Key">
+                                        @foreach (var p in grp)
+                                        {
+                                            <option value="@p.Portal">@p.Title</option>
+                                        }
+                                    </optgroup>
+                                }
+                            </select>
+                        </span>
+                        <span class="vertex-field-hint">Choose a specific workspace or keep Auto-detect to open your authorized portal directly. Access is verified by role after sign-in.</span>
+                    </label>
 
-                    @if (Environment.IsDevelopment())
-                    {
-                        <div class="vertex-login-help">
-                            <strong>Dev RBAC Test Accounts</strong> (Admin: <code>Admin@1234</code> · All other portals: <code>Kapson@2026!</code>):<br />
-                            <code>KPS-ADM-0001</code> (Platform) · <code>KPS-DIR-0701</code> (Director) · <code>KPS-ERP-0101</code> (ERP) ·
-                            <code>KPS-FIN-0801</code> (Finance) · <code>KPS-SCM-0901</code> (WMS/Prod) · <code>KPS-OPS-0201</code> (Ops) ·
-                            <code>KPS-VM-1001</code> (VM/PSPD) · <code>KPS-PRJ-1101</code> (Projects) · <code>KPS-POS-0301</code> (POS) ·
-                            <code>KPS-MKT-1201</code> (Marketing) · <code>KPS-VND-0401</code> (Vendor) · <code>KPS-AST-0501</code> (Assets) ·
-                            <code>KPS-SEC-1301</code> (Security/IT) · <code>KPS-CMP-1401</code> (Compliance) · <code>KPS-HR-0601</code> (HR) ·
-                            <code>KPS-EMP-1501</code> (ESS)
-                        </div>
-                    }
+                    <div class="vertex-login-session">
+                        <span><i></i>Enterprise Identity &amp; Role Verification</span>
+                        <small>Encrypted 8h session</small>
+                    </div>
+
+                    <button class="vertex-signin-button" type="submit">Sign In &amp; Continue →</button>
+
                     <div class="vertex-login-legal">
-                        <a href="/">← Return to kapson.com Storefront</a> · Protected by 2-Zone Auth Separation
+                        <a href="/">← Return to kapson.com Storefront</a>
+                        <span>Need access? Contact IT / Platform Admin</span>
                     </div>
                 </form>
             }
@@ -117,16 +190,56 @@
     [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
 
+    private sealed record LoginSlide(string ImageUrl, string ImageAlt, string Kicker, string HeadingLead, string HeadingAccent, string Description);
+
+    private static readonly LoginSlide[] Slides =
+    [
+        new(
+            "/_content/Vispl_Kapson.UI/images/login/slide-flagship.jpg",
+            "Kapson luxury flagship retail boutique interior",
+            "FLAGSHIP RETAIL EXCELLENCE",
+            "Curated multi-brand",
+            "store operations.",
+            "Unify store billing, FIFO lot tracking, floor PSPD allocations, and live omnichannel stock across every Kapson flagship."),
+        new(
+            "/_content/Vispl_Kapson.UI/images/login/slide-merchandise.jpg",
+            "Curated luxury garments and textiles in merchandising studio",
+            "MERCHANDISING & SUPPLY CHAIN",
+            "Precision from studio",
+            "to showroom.",
+            "Coordinate brand PO/SO workflows, own-brand production batches, 45-day inter-store transfers, and visual merchandising standards."),
+        new(
+            "/_content/Vispl_Kapson.UI/images/login/slide-operations.jpg",
+            "Executive headquarters glass suite overlooking dusk skyline",
+            "FINANCE & EXECUTIVE CLARITY",
+            "Real-time governance",
+            "with VISPL FinSys.",
+            "Automated double-entry vouchers, 0.1% TCS accounting, payroll reconciliation, and live cross-service audit traceability."),
+        new(
+            "/_content/Vispl_Kapson.UI/images/login/slide-people.jpg",
+            "Luxury retail stylists collaborating inside flagship store",
+            "PEOPLE & WORKFORCE HUB",
+            "Empowering every",
+            "store & HQ team.",
+            "Seamless single sign-on into VISPL HRMS for recruitment, onboarding, attendance, payroll, and employee self-service.")
+    ];
+
+    private int ActiveSlideIndex;
+    private CancellationTokenSource? _slideCts;
+    private Task? _slideLoop;
+
     private bool IsEnterpriseAuthenticated;
     private bool MustChangePassword;
     private string SignedInName = string.Empty;
-    private string SignedInPortal = string.Empty;
+    private AccountPortal SignedInPortal = AccountPortal.Erp;
+    private string SignedInPortalLabel = "Enterprise";
+    private string ActiveSessionTargetPortal = string.Empty;
 
     private string? ErrorMessage => Error switch
     {
         "invalid" => "The Enterprise User ID or password is incorrect.",
         "locked" => "This account is temporarily locked after repeated failed attempts.",
-        "disabled" => "Your portal is currently disabled by Platform Administration.",
+        "disabled" => "Your assigned portal is currently disabled by Platform Administration.",
         _ => null
     };
 
@@ -138,8 +251,59 @@
             IsEnterpriseAuthenticated = true;
             MustChangePassword = user.HasClaim("must_change_password", "true");
             SignedInName = user.FindFirst("display_name")?.Value ?? user.Identity.Name ?? "User";
-            SignedInPortal = user.FindFirst("account_portal")?.Value ?? "Enterprise";
+            Enum.TryParse(user.FindFirst("account_portal")?.Value, out SignedInPortal);
+            SignedInPortalLabel = PortalRegistry.All.FirstOrDefault(p => p.Portal == SignedInPortal)?.Title
+                ?? SignedInPortal.ToString();
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && _slideLoop is null)
+        {
+            _slideCts = new CancellationTokenSource();
+            _slideLoop = RunSlideshowAsync(_slideCts.Token);
+        }
+    }
+
+    private async Task RunSlideshowAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5.5));
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                ActiveSlideIndex = (ActiveSlideIndex + 1) % Slides.Length;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void SelectSlide(int index) => ActiveSlideIndex = (index + Slides.Length) % Slides.Length;
+    private void NextSlide() => ActiveSlideIndex = (ActiveSlideIndex + 1) % Slides.Length;
+    private void PrevSlide() => ActiveSlideIndex = (ActiveSlideIndex - 1 + Slides.Length) % Slides.Length;
+
+    private string ResolveOwnPortalHref()
+    {
+        var desc = PortalRegistry.All.FirstOrDefault(p => p.Portal == SignedInPortal);
+        return desc is not null ? Routing.Value.ManagementPath(desc.DefaultPath) : Routing.Value.ManagementPath();
+    }
+
+    private void NavigateActiveSession()
+    {
+        var target = string.IsNullOrWhiteSpace(ActiveSessionTargetPortal)
+            ? Routing.Value.ManagementPath()
+            : Routing.Value.ManagementPath(ActiveSessionTargetPortal);
+        Navigation.NavigateTo(target);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_slideCts is not null)
+        {
+            await _slideCts.CancelAsync();
+            _slideCts.Dispose();
         }
     }
 }
-

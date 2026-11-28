@@ -28,13 +28,20 @@
     <ManageContextBar />
     <header class="admin-header">
         <div class="admin-header-bar">
-            <a class="admin-brand" href="/kapmanage">← /kapmanage Hub · @PortalCode</a>
+            @if (IsPlatformAdmin)
+            {
+                <a class="admin-brand" href="/kapmanage">← Portal Chooser · @PortalCode</a>
+            }
+            else
+            {
+                <span class="admin-brand">KAPSON · @Title</span>
+            }
             <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen">@(MenuOpen ? "Close ✕" : "Menu ☰")</button>
         </div>
         <nav class="@(MenuOpen ? "open" : null)">
-            <a href="/kapmanage" @onclick="() => MenuOpen = false">All Portals</a>
             @if (IsPlatformAdmin)
             {
+                <a href="/kapmanage" @onclick="() => MenuOpen = false">Portal Chooser</a>
                 <a href="/kapmanage/admin/dashboard" @onclick="() => MenuOpen = false">Platform Admin</a>
             }
             <a href="/" target="_blank">kapson.com ↗</a>
@@ -854,6 +861,8 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "notice")] public string? NoticeQuery { get; set; }
+
     private sealed record PosLine(string Name, string Lot, decimal Price);
 
     private AccountPortal UserPortal;
@@ -915,7 +924,10 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        ActionNotice = null;
+        ActionNotice = string.Equals(NoticeQuery, "routed_home", StringComparison.OrdinalIgnoreCase)
+            ? "You were routed directly to your authorized workspace based on your role permissions."
+            : null;
+        ActionNoticeClass = ActionNotice is not null ? "warning" : "success";
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "User";
         AllowedBrandCodes = user.FindFirst("allowed_brands")?.Value ?? "*";

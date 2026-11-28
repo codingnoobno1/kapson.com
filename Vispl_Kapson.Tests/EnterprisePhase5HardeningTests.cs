@@ -2,9 +2,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Vispl_Kapson.BM.ITF;
+using Vispl_Kapson.Contracts.Auth;
 using Vispl_Kapson.Contracts.Enterprise;
 using Vispl_Kapson.Contracts.Finance;
+using Vispl_Kapson.Contracts.Platform;
 using Vispl_Kapson.DL.ITF;
+using Vispl_Kapson.Identity.Enterprise;
 using Vispl_Kapson.Worker;
 using Xunit;
 
@@ -115,5 +118,41 @@ public sealed class EnterprisePhase5HardeningTests
         Assert.NotNull(worker.ExecuteTask);
         await worker.ExecuteTask!;
         Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void PortalLandingResolver_Routes_Admins_To_Chooser_SinglePortals_Home_And_Enforces_Rbac_On_Chosen_Portal()
+    {
+        var routing = new PortalRoutingOptions { ManagementBasePath = "/kapmanage" };
+        var policy = new TenantChannelPolicyEntity
+        {
+            TenantKey = "kapson",
+            IsActive = true,
+            FinancePortalEnabled = true,
+            PosPortalEnabled = true,
+            HrPortalEnabled = false
+        };
+
+        // 1. Platform Admin with auto-detect -> /kapmanage Portal Chooser
+        Assert.Equal("/kapmanage", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, null, "auto", policy, routing));
+
+        // 2. Platform Admin choosing Finance -> straight to /kapmanage/finance
+        Assert.Equal("/kapmanage/finance", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, null, "Finance", policy, routing));
+
+        // 3. Platform Admin choosing Platform Admin -> straight to /kapmanage/admin/dashboard
+        Assert.Equal("/kapmanage/admin/dashboard", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, null, "Platform", policy, routing));
+
+        // 4. Platform Admin choosing a disabled portal (HR) -> safely falls back to /kapmanage
+        Assert.Equal("/kapmanage", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, null, "Hr", policy, routing));
+
+        // 5. Single-portal Finance user with auto-detect -> straight to /kapmanage/finance (skips redundant hub)
+        Assert.Equal("/kapmanage/finance", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Finance, null, "auto", policy, routing));
+
+        // 6. Single-portal POS user choosing unauthorized Finance -> strictly routed to own /kapmanage/pos?notice=routed_home
+        Assert.Equal("/kapmanage/pos?notice=routed_home", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Pos, null, "Finance", policy, routing));
+
+        // 7. Safe deep-link returnUrl honored; open redirect //evil.example rejected
+        Assert.Equal("/kapmanage/admin/infra", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, "/kapmanage/admin/infra", "Finance", policy, routing));
+        Assert.Equal("/kapmanage/finance", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Finance, "//evil.example/steal", "auto", policy, routing));
     }
 }
