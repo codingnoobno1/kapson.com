@@ -19,6 +19,8 @@ public interface IHrmsIntegrationClient
     Task<IReadOnlyList<SyncedLocationOptionDto>> GetSyncedLocationsAsync(string tenantKey = "kapson", CancellationToken ct = default);
     Task<IReadOnlyList<HrmsAccountingOutboxItemDto>> GetAccountingOutboxAsync(string tenantKey = "kapson", CancellationToken ct = default);
     Task<HrmsAccountingDispatchResultDto> DispatchAccountingOutboxAsync(string tenantKey = "kapson", CancellationToken ct = default);
+    Task<IReadOnlyList<IdentityAuditDto>> GetIdentityAuditsAsync(string tenantKey = "kapson", int take = 50, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<IdentityAuditDto>>([]);
 }
 
 /// <summary>
@@ -259,6 +261,43 @@ public sealed class HrmsIntegrationClient(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not fetch HRMS accounting outbox from '{BaseUrl}'.", baseUrl);
+            return [];
+        }
+    }
+
+    public async Task<IReadOnlyList<IdentityAuditDto>> GetIdentityAuditsAsync(string tenantKey = "kapson", int take = 50, CancellationToken ct = default)
+    {
+        var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
+        var limit = Math.Clamp(take, 1, 200);
+        var baseUrl = ResolveHrmsBaseUrl();
+        if (!oidcOptions.Value.Enabled || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return [];
+        }
+
+        try
+        {
+            var issuer = oidcService.ResolveConfiguredIssuer(routingOptions.Value.StorefrontBaseUrl);
+            var token = oidcService.MintInternalServiceToken(issuer, "vispl.hr.api", "hrms.admin.read");
+            var uri = $"{baseUrl.TrimEnd('/')}/api/internal/v1/kapmanage/audits?tenant={Uri.EscapeDataString(cleanTenant)}&take={limit}";
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Get, uri);
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(HrmsTimeout);
+
+            using var response = await httpClient.SendAsync(httpReq, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            return await response.Content.ReadFromJsonAsync<List<IdentityAuditDto>>(cancellationToken: timeoutCts.Token) ?? [];
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not fetch HRMS identity audits from '{BaseUrl}'.", baseUrl);
             return [];
         }
     }

@@ -2,37 +2,58 @@
 @page "/admin/audit"
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
 @inject IEnterpriseAccessAccountService AccessService
+@inject IHrmsIntegrationClient HrmsClient
 
-<PageTitle>Security Audit Log | Kapson Admin</PageTitle>
+<PageTitle>Aggregated Security Audit Log | Kapson Admin</PageTitle>
 
 <div class="admin-app">
     <AdminNav ActivePage="audit" />
     <main class="admin-page">
         <div class="admin-page-heading">
             <div>
-                <span class="admin-kicker">COMPLIANCE &amp; TRACEABILITY</span>
-                <h1>Enterprise Identity Audit Log</h1>
-                <p>Tracks account provisioning, RBAC role edits, Mobile API access grants/revocations and tenant policy updates in <code>KapsonEnterpriseAuthDb</code>.</p>
+                <span class="admin-kicker">PHASE 5 · CROSS-SERVICE COMPLIANCE &amp; TRACEABILITY</span>
+                <h1>Unified Enterprise Identity Audit Log</h1>
+                <p>Aggregates account provisioning, RBAC role edits, SSO revocations, Mobile API access switches, and lifecycle events across both <code>KapsonEnterpriseAuthDb</code> and live <code>VISPL HRMS</code>.</p>
+            </div>
+            <div class="admin-heading-actions">
+                <button type="button" class="admin-button secondary" @onclick="LoadAsync" disabled="@IsLoading">@(IsLoading ? "Refreshing..." : "Refresh Audits ↻")</button>
             </div>
         </div>
 
+        <div class="infra-kpi-grid" style="margin-bottom:18px;">
+            <div class="infra-kpi"><small>Total Unified Events</small><strong>@AllEntries.Count</strong><em class="ok">Sorted newest first</em></div>
+            <div class="infra-kpi"><small>Kapson Control Plane</small><strong>@KapsonCount events</strong><em class="ok">KapsonEnterpriseAuthDb</em></div>
+            <div class="infra-kpi"><small>VISPL HRMS Identity</small><strong>@HrmsCount events</strong><em class="@(HrmsCount > 0 ? "ok" : "warn")">RS256 M2M Live Feed</em></div>
+            <div class="infra-kpi"><small>Active Source Filter</small><strong>@(SourceFilter ?? "ALL")</strong><em class="ok">Fault-Isolated</em></div>
+        </div>
+
         <section class="admin-panel">
-            @if (Entries.Count == 0)
+            <div class="admin-section-title" style="margin-bottom:14px;">
+                <div><span>AUDIT STREAM</span><h2>Cross-Service Identity Events</h2></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="admin-button @(SourceFilter == null ? "primary" : "secondary")" style="min-height:30px;padding:0 12px;" @onclick='() => SourceFilter = null'>All Sources (@AllEntries.Count)</button>
+                    <button type="button" class="admin-button @(SourceFilter == "KAPSON_IDP" ? "primary" : "secondary")" style="min-height:30px;padding:0 12px;" @onclick='() => SourceFilter = "KAPSON_IDP"'>Kapson Control Plane (@KapsonCount)</button>
+                    <button type="button" class="admin-button @(SourceFilter == "VISPL_HRMS" ? "primary" : "secondary")" style="min-height:30px;padding:0 12px;" @onclick='() => SourceFilter = "VISPL_HRMS"'>VISPL HRMS (@HrmsCount)</button>
+                </div>
+            </div>
+
+            @if (FilteredEntries.Count == 0)
             {
-                <div class="access-empty"><strong>No audit events recorded yet</strong><span>Changes to accounts, roles or tenant policies appear here automatically.</span></div>
+                <div class="access-empty"><strong>No audit events recorded for this filter yet</strong><span>Changes to accounts, roles, SSO sessions, or tenant policies appear here automatically.</span></div>
             }
             else
             {
                 <div class="admin-table-wrap">
                 <table class="audit-table">
                     <thead>
-                        <tr><th>Timestamp (UTC)</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
+                        <tr><th>Timestamp (UTC)</th><th>Source</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
                     </thead>
                     <tbody>
-                        @foreach (var e in Entries)
+                        @foreach (var e in FilteredEntries)
                         {
                             <tr>
                                 <td>@e.OccurredUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td><code>@e.Source</code></td>
                                 <td><strong>@e.Action</strong></td>
                                 <td>@e.SubjectType · <code>@e.SubjectId</code></td>
                                 <td><code style="font-size:.74rem;word-break:break-all;">@e.DetailJson</code></td>
@@ -47,7 +68,51 @@
 </div>
 
 @code {
-    private IReadOnlyList<IdentityAuditDto> Entries = [];
-    protected override async Task OnInitializedAsync() => Entries = await AccessService.GetAuditLogsAsync(take: 100);
+    private sealed record UnifiedAuditEntry(
+        string Source,
+        DateTimeOffset OccurredUtc,
+        string Action,
+        string SubjectType,
+        string SubjectId,
+        string? DetailJson);
+
+    private List<UnifiedAuditEntry> AllEntries = [];
+    private int KapsonCount;
+    private int HrmsCount;
+    private string? SourceFilter;
+    private bool IsLoading;
+
+    private IReadOnlyList<UnifiedAuditEntry> FilteredEntries =>
+        string.IsNullOrWhiteSpace(SourceFilter)
+            ? AllEntries
+            : AllEntries.Where(x => x.Source == SourceFilter).ToList();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            var localTask = AccessService.GetAuditLogsAsync(take: 100);
+            var hrmsTask = HrmsClient.GetIdentityAuditsAsync("kapson", take: 50);
+            await Task.WhenAll(localTask, hrmsTask);
+
+            var local = localTask.Result;
+            var hrms = hrmsTask.Result;
+            KapsonCount = local.Count;
+            HrmsCount = hrms.Count;
+
+            AllEntries = local
+                .Select(e => new UnifiedAuditEntry("KAPSON_IDP", e.OccurredUtc, e.Action, e.SubjectType, e.SubjectId, e.DetailJson))
+                .Concat(hrms.Select(e => new UnifiedAuditEntry("VISPL_HRMS", e.OccurredUtc, e.Action, e.SubjectType, e.SubjectId, e.DetailJson)))
+                .OrderByDescending(e => e.OccurredUtc)
+                .ToList();
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
 }
 

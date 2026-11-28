@@ -63,8 +63,11 @@ public static class VisplKapsonComposition
         // 4. UI ViewModels Layer
         services.AddScoped<StorefrontSessionViewModel>();
 
-        // 5. Background Worker Layer
-        services.AddHostedService<OutboxAndAlertsWorker>();
+        // 5. Background Worker Layer (can be toggled off on dedicated web-only replicas via Workers:Enabled=false)
+        if (configuration.GetValue("Workers:Enabled", true))
+        {
+            services.AddHostedService<OutboxAndAlertsWorker>();
+        }
 
         // 6. Versioned REST & Mobile API Layer
         services.AddControllers()
