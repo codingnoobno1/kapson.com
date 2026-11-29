@@ -300,6 +300,16 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
     public DbSet<QualityInspectionEntity> QualityChecks => Set<QualityInspectionEntity>();
     public DbSet<OwnBrandProductionBatchEntity> OwnBrandBatches => Set<OwnBrandProductionBatchEntity>();
 
+    // Phase 1 Step 2 — VISPL FinSys Core (F1 Masters, F2 Inventory Masters, F3 Bill-Wise FIFO Stock)
+    public DbSet<FinSysLocationEntity> FinSysLocations => Set<FinSysLocationEntity>();
+    public DbSet<FinSysAccountEntity> ChartOfAccounts => Set<FinSysAccountEntity>();
+    public DbSet<FinSysSeasonEntity> FinSysSeasons => Set<FinSysSeasonEntity>();
+    public DbSet<FinSysHsnEntity> FinSysHsnCodes => Set<FinSysHsnEntity>();
+    public DbSet<FinSysBrandAttributeMapEntity> FinSysBrandAttributeMaps => Set<FinSysBrandAttributeMapEntity>();
+    public DbSet<FinSysItemEntity> FinSysItems => Set<FinSysItemEntity>();
+    public DbSet<FinSysStockLotEntity> FinSysStockLots => Set<FinSysStockLotEntity>();
+    public DbSet<FinSysStockMovementEntity> FinSysStockMovements => Set<FinSysStockMovementEntity>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.Entity<ErpCompanyEntity>(e =>
@@ -419,6 +429,142 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
         {
             e.ToTable("OwnBrandProductionBatches", "prod"); e.HasKey(x => x.Id);
             e.Property(x => x.DirectBillAmount).HasPrecision(18, 2);
+        });
+
+        builder.Entity<FinSysLocationEntity>(e =>
+        {
+            e.ToTable("Locations", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.LocationType).HasMaxLength(30).IsRequired();
+            e.Property(x => x.LocationGroup).HasMaxLength(80).IsRequired();
+            e.Property(x => x.City).HasMaxLength(80).IsRequired();
+            e.Property(x => x.State).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Pincode).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Gstin).HasMaxLength(30).IsRequired();
+            e.Property(x => x.CostCentreCode).HasMaxLength(60).IsRequired();
+        });
+
+        builder.Entity<FinSysAccountEntity>(e =>
+        {
+            e.ToTable("ChartOfAccounts", "fin"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.AccountCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.AccountCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.AccountName).HasMaxLength(180).IsRequired();
+            e.Property(x => x.AccountType).HasMaxLength(30).IsRequired();
+            e.Property(x => x.AccountGroup).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Nature).HasMaxLength(8).IsRequired();
+            e.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+        });
+
+        builder.Entity<FinSysSeasonEntity>(e =>
+        {
+            e.ToTable("Seasons", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.SeasonCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.SeasonCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.Property(x => x.SeasonType).HasMaxLength(40).IsRequired();
+        });
+
+        builder.Entity<FinSysHsnEntity>(e =>
+        {
+            e.ToTable("HsnCodes", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.Code }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Code).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Chapter).HasMaxLength(20).IsRequired();
+            e.Property(x => x.GstRatePercent).HasPrecision(5, 2);
+            e.Property(x => x.CessPercent).HasPrecision(5, 2);
+        });
+
+        builder.Entity<FinSysBrandAttributeMapEntity>(e =>
+        {
+            e.ToTable("BrandAttributeMaps", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.BrandCode, x.AttributeType, x.BrandValue }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.BrandCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.AttributeType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.BrandValue).HasMaxLength(60).IsRequired();
+            e.Property(x => x.KapsonStandardGroup).HasMaxLength(60).IsRequired();
+            e.Property(x => x.KapsonValue).HasMaxLength(60).IsRequired();
+        });
+
+        builder.Entity<FinSysItemEntity>(e =>
+        {
+            e.ToTable("Items", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.SkuCode }).IsUnique();
+            e.HasIndex(x => new { x.TenantKey, x.BrandCode });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.StyleCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.ItemName).HasMaxLength(180).IsRequired();
+            e.Property(x => x.ItemKind).HasMaxLength(30).IsRequired();
+            e.Property(x => x.BrandCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.SubBrand).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            e.Property(x => x.SubCategory).HasMaxLength(80).IsRequired();
+            e.Property(x => x.ItemGroupCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Classification).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Grade).HasMaxLength(12).IsRequired();
+            e.Property(x => x.SeasonCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Gender).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Fabric).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Fit).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Colour).HasMaxLength(40).IsRequired();
+            e.Property(x => x.SizeGroup).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Size).HasMaxLength(24).IsRequired();
+            e.Property(x => x.EanBarcode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.BaseUom).HasMaxLength(20).IsRequired();
+            e.Property(x => x.HsnCode).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ValuationMethod).HasMaxLength(24).IsRequired();
+            e.Property(x => x.GstRatePercent).HasPrecision(5, 2);
+            e.Property(x => x.BasicRate).HasPrecision(18, 2);
+            e.Property(x => x.Mrp).HasPrecision(18, 2);
+            e.Property(x => x.SellingPrice).HasPrecision(18, 2);
+            e.Property(x => x.StandardCost).HasPrecision(18, 2);
+        });
+
+        builder.Entity<FinSysStockLotEntity>(e =>
+        {
+            e.ToTable("StockLots", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode, x.SkuCode, x.Status });
+            e.HasIndex(x => new { x.TenantKey, x.LotCode, x.LocationCode });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LotCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.PurchaseBillNo).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.StyleCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.BrandCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CostRate).HasPrecision(18, 2);
+            e.Property(x => x.Mrp).HasPrecision(18, 2);
+            e.Property(x => x.SellingPrice).HasPrecision(18, 2);
+        });
+
+        builder.Entity<FinSysStockMovementEntity>(e =>
+        {
+            e.ToTable("StockMovements", "inv"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.CreatedUtc });
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode, x.SkuCode });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.DocumentNo).HasMaxLength(60).IsRequired();
+            e.Property(x => x.MovementType).HasMaxLength(30).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.CounterpartyLocationCode).HasMaxLength(40);
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.LotCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.ReferenceNo).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Remarks).HasMaxLength(300).IsRequired();
+            e.Property(x => x.CreatedBy).HasMaxLength(100).IsRequired();
+            e.Property(x => x.UnitCost).HasPrecision(18, 2);
+            e.Property(x => x.Mrp).HasPrecision(18, 2);
         });
     }
 }
@@ -628,6 +774,131 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             );
             await db.SaveChangesAsync(ct);
         }
+
+        await SeedFinSysCoreAsync(now, ct);
+    }
+
+    private async Task SeedFinSysCoreAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await db.FinSysLocations.AnyAsync(ct))
+        {
+            db.FinSysLocations.AddRange(
+                new FinSysLocationEntity { LocationCode = "WH-MOH-01", Name = "Mohali Central Warehouse", LocationType = "Warehouse", LocationGroup = "Central Distribution", City = "Mohali", State = "Punjab", Pincode = "160055", Gstin = "03AAACK1234A1Z5", CostCentreCode = "CC-WH-MOH-01", IsActive = true },
+                new FinSysLocationEntity { LocationCode = "STR-CHD-01", Name = "Kapsons — Sector 17 Flagship", LocationType = "Store", LocationGroup = "Tricity Flagships", City = "Chandigarh", State = "Chandigarh", Pincode = "160017", Gstin = "04AAACK1234A1Z3", CostCentreCode = "CC-STR-CHD-01", IsActive = true },
+                new FinSysLocationEntity { LocationCode = "STR-CHD-02", Name = "Kapsons — Elante Mall", LocationType = "Store", LocationGroup = "Tricity Flagships", City = "Chandigarh", State = "Chandigarh", Pincode = "160002", Gstin = "04AAACK1234A1Z3", CostCentreCode = "CC-STR-CHD-02", IsActive = true },
+                new FinSysLocationEntity { LocationCode = "STR-LDH-01", Name = "Kapsons — Pavilion Mall Ludhiana", LocationType = "Store", LocationGroup = "Punjab Retail", City = "Ludhiana", State = "Punjab", Pincode = "141001", Gstin = "03AAACK1234A1Z5", CostCentreCode = "CC-STR-LDH-01", IsActive = true },
+                new FinSysLocationEntity { LocationCode = "STR-ASR-01", Name = "Kapsons — Mall Road Amritsar", LocationType = "Store", LocationGroup = "Punjab Retail", City = "Amritsar", State = "Punjab", Pincode = "143001", Gstin = "03AAACK1234A1Z5", CostCentreCode = "CC-STR-ASR-01", IsActive = true },
+                new FinSysLocationEntity { LocationCode = "STR-DEL-DS1", Name = "KAPSONS NOW — South Delhi Hub", LocationType = "DarkStore", LocationGroup = "NCR Quick Commerce", City = "New Delhi", State = "Delhi", Pincode = "110048", Gstin = "07AAACK1234A1Z7", CostCentreCode = "CC-STR-DEL-DS1", IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.ChartOfAccounts.AnyAsync(ct))
+        {
+            db.ChartOfAccounts.AddRange(
+                new FinSysAccountEntity { AccountCode = "1010", AccountName = "HDFC Corporate Operating & Salary Bank", AccountType = "Asset", AccountGroup = "Cash & Bank", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "1020", AccountName = "Store POS Tender Clearing (Cash/Card/UPI)", AccountType = "Asset", AccountGroup = "Cash & Bank", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "1120", AccountName = "Online Payment Gateway Receivable (kapson.com)", AccountType = "Asset", AccountGroup = "Accounts Receivable", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "1251", AccountName = "TCS Input Credit Receivable (Sec 206C(1H))", AccountType = "Asset", AccountGroup = "Tax Receivables", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "1310", AccountName = "Merchandise Inventory — Retail FIFO", AccountType = "Asset", AccountGroup = "Inventory", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "2010", AccountName = "Trade Payables — Brands & Manufacturers", AccountType = "Liability", AccountGroup = "Accounts Payable", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "2020", AccountName = "Goods Received Not Invoiced (GRNI)", AccountType = "Liability", AccountGroup = "Current Liabilities", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "2130", AccountName = "Output GST Payable (CGST/SGST/IGST)", AccountType = "Liability", AccountGroup = "Tax Payables", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "2140", AccountName = "TCS 0.1% Control Account", AccountType = "Liability", AccountGroup = "Tax Payables", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "2150", AccountName = "Customer Loyalty Points Liability", AccountType = "Liability", AccountGroup = "Deferred Revenue", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "3010", AccountName = "Share Capital & Retained Earnings", AccountType = "Equity", AccountGroup = "Equity", Level = 1, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "4010", AccountName = "Retail Counter Sales (Store POS)", AccountType = "Revenue", AccountGroup = "Operating Revenue", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "4020", AccountName = "kapson.com Online & KAPSONS NOW Sales", AccountType = "Revenue", AccountGroup = "Operating Revenue", Level = 2, Nature = "Cr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "4090", AccountName = "Promotional Discounts & Markdowns", AccountType = "Revenue", AccountGroup = "Sales Deductions", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "5010", AccountName = "Cost of Goods Sold — FIFO Lot Valuation", AccountType = "Expense", AccountGroup = "Direct Costs", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "5101", AccountName = "Store & HQ Payroll Expenses", AccountType = "Expense", AccountGroup = "Employee Costs", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true },
+                new FinSysAccountEntity { AccountCode = "5201", AccountName = "Store Rent, CAM & Mall Occupancy", AccountType = "Expense", AccountGroup = "Operating Expenses", Level = 2, Nature = "Dr", Currency = "INR", IsPostable = true, IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysSeasons.AnyAsync(ct))
+        {
+            db.FinSysSeasons.AddRange(
+                new FinSysSeasonEntity { SeasonCode = "AW26", Name = "Autumn / Winter 2026", SeasonType = "Autumn/Winter", FreshWindowStart = new DateOnly(2026, 9, 1), FreshWindowEnd = new DateOnly(2027, 1, 31), IsActive = true },
+                new FinSysSeasonEntity { SeasonCode = "SS26", Name = "Spring / Summer 2026", SeasonType = "Spring/Summer", FreshWindowStart = new DateOnly(2026, 3, 1), FreshWindowEnd = new DateOnly(2026, 8, 31), IsActive = true },
+                new FinSysSeasonEntity { SeasonCode = "CORE", Name = "Core — Never Out of Stock", SeasonType = "Core", FreshWindowStart = new DateOnly(2026, 4, 1), FreshWindowEnd = new DateOnly(2027, 3, 31), IsActive = true },
+                new FinSysSeasonEntity { SeasonCode = "FEST26", Name = "Festive & Wedding 2026", SeasonType = "Festive", FreshWindowStart = new DateOnly(2026, 10, 1), FreshWindowEnd = new DateOnly(2026, 12, 31), IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysHsnCodes.AnyAsync(ct))
+        {
+            db.FinSysHsnCodes.AddRange(
+                new FinSysHsnEntity { Code = "6105", Kind = "HSN", Description = "Men's / Boys' Knitted Polo & Casual Shirts", Chapter = "61", GstRatePercent = 12m, CessPercent = 0m, IsActive = true },
+                new FinSysHsnEntity { Code = "6109", Kind = "HSN", Description = "T-Shirts, Singlets & Knitted Tops", Chapter = "61", GstRatePercent = 5m, CessPercent = 0m, IsActive = true },
+                new FinSysHsnEntity { Code = "6203", Kind = "HSN", Description = "Men's Suits, Blazers, Trousers & Denim", Chapter = "62", GstRatePercent = 12m, CessPercent = 0m, IsActive = true },
+                new FinSysHsnEntity { Code = "6204", Kind = "HSN", Description = "Women's Dresses, Ethnic & Tailored Wear", Chapter = "62", GstRatePercent = 12m, CessPercent = 0m, IsActive = true },
+                new FinSysHsnEntity { Code = "6205", Kind = "HSN", Description = "Men's Woven Formal & Casual Shirts", Chapter = "62", GstRatePercent = 12m, CessPercent = 0m, IsActive = true },
+                new FinSysHsnEntity { Code = "6403", Kind = "HSN", Description = "Footwear & Sneakers", Chapter = "64", GstRatePercent = 18m, CessPercent = 0m, IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysBrandAttributeMaps.AnyAsync(ct))
+        {
+            db.FinSysBrandAttributeMaps.AddRange(
+                new FinSysBrandAttributeMapEntity { BrandCode = "TH-US", AttributeType = "Size", BrandValue = "06", KapsonStandardGroup = "UK/IN", KapsonValue = "S", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "TH-US", AttributeType = "Size", BrandValue = "08", KapsonStandardGroup = "UK/IN", KapsonValue = "M", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "TH-US", AttributeType = "Size", BrandValue = "10", KapsonStandardGroup = "UK/IN", KapsonValue = "L", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "TH-US", AttributeType = "Colour", BrandValue = "DW5", KapsonStandardGroup = "Colour Wheel", KapsonValue = "Navy", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "LV-US", AttributeType = "Size", BrandValue = "32/32", KapsonStandardGroup = "Waist", KapsonValue = "32", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "LV-US", AttributeType = "Colour", BrandValue = "IND-04", KapsonStandardGroup = "Colour Wheel", KapsonValue = "Indigo", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "PM-DE", AttributeType = "Size", BrandValue = "UK8", KapsonStandardGroup = "Footwear UK/IN", KapsonValue = "UK8 / IN42", IsActive = true },
+                new FinSysBrandAttributeMapEntity { BrandCode = "PM-DE", AttributeType = "Colour", BrandValue = "PBLK", KapsonStandardGroup = "Colour Wheel", KapsonValue = "Black", IsActive = true }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysItems.AnyAsync(ct))
+        {
+            db.FinSysItems.AddRange(
+                new FinSysItemEntity { ProductNumber = 10001, StyleCode = "GS-10001", SkuCode = "KPS-TH-10001-NVY-M", ItemName = "Tommy Hilfiger Heritage Oxford Shirt", ItemKind = "Garment", BrandCode = "TH-US", SubBrand = "TH Classic", Category = "Shirts", SubCategory = "Casual Shirts", ItemGroupCode = "FG-MEN", Classification = "Core", Grade = "A+", SeasonCode = "CORE", Gender = "Men", Fabric = "100% Organic Cotton", Fit = "Slim Fit", Colour = "Navy", SizeGroup = "UK/IN", Size = "M", EanBarcode = "8720115100012", BaseUom = "Pcs", Moq = 6, HsnCode = "6205", GstRatePercent = 12m, BasicRate = 3100m, Mrp = 6499m, SellingPrice = 6499m, StandardCost = 3100m, ValuationMethod = "FIFO", ReorderLevel = 10, MinStock = 6, MaxStock = 40, IsActive = true, UpdatedUtc = now.AddDays(-12) },
+                new FinSysItemEntity { ProductNumber = 10002, StyleCode = "GS-10002", SkuCode = "KPS-TH-10002-WHT-L", ItemName = "Tommy Hilfiger Tipped Pique Polo", ItemKind = "Garment", BrandCode = "TH-US", SubBrand = "TH Sport", Category = "Polos", SubCategory = "Knitted Polos", ItemGroupCode = "FG-MEN", Classification = "Core", Grade = "A+", SeasonCode = "CORE", Gender = "Men", Fabric = "Cotton Pique 220 GSM", Fit = "Regular Fit", Colour = "White", SizeGroup = "UK/IN", Size = "L", EanBarcode = "8720115100029", BaseUom = "Pcs", Moq = 6, HsnCode = "6105", GstRatePercent = 12m, BasicRate = 2450m, Mrp = 4999m, SellingPrice = 4999m, StandardCost = 2450m, ValuationMethod = "FIFO", ReorderLevel = 12, MinStock = 6, MaxStock = 45, IsActive = true, UpdatedUtc = now.AddDays(-10) },
+                new FinSysItemEntity { ProductNumber = 10003, StyleCode = "GS-10003", SkuCode = "KPS-CK-10003-BLK-M", ItemName = "Calvin Klein Monogram Crew Tee", ItemKind = "Garment", BrandCode = "CK-US", SubBrand = "CK Jeans", Category = "T-Shirts", SubCategory = "Graphic Tees", ItemGroupCode = "FG-MEN", Classification = "Fashion", Grade = "A", SeasonCode = "AW26", Gender = "Men", Fabric = "Jersey Cotton 190 GSM", Fit = "Slim Fit", Colour = "Black", SizeGroup = "UK/IN", Size = "M", EanBarcode = "8719852100034", BaseUom = "Pcs", Moq = 6, HsnCode = "6109", GstRatePercent = 5m, BasicRate = 1850m, Mrp = 3999m, SellingPrice = 3499m, StandardCost = 1850m, ValuationMethod = "FIFO", ReorderLevel = 8, MinStock = 4, MaxStock = 36, IsActive = true, UpdatedUtc = now.AddDays(-8) },
+                new FinSysItemEntity { ProductNumber = 10004, StyleCode = "GS-10004", SkuCode = "KPS-LV-10004-IND-32", ItemName = "Levi's 511 Slim Tapered Selvedge Denim", ItemKind = "Garment", BrandCode = "LV-US", SubBrand = "Red Tab", Category = "Denim", SubCategory = "Slim Jeans", ItemGroupCode = "FG-DENIM", Classification = "Core", Grade = "A+", SeasonCode = "CORE", Gender = "Men", Fabric = "12oz Stretch Denim", Fit = "Slim Tapered", Colour = "Indigo", SizeGroup = "Waist", Size = "32", EanBarcode = "5400898100047", BaseUom = "Pcs", Moq = 8, HsnCode = "6203", GstRatePercent = 12m, BasicRate = 2300m, Mrp = 4799m, SellingPrice = 4799m, StandardCost = 2300m, ValuationMethod = "FIFO", ReorderLevel = 10, MinStock = 6, MaxStock = 50, IsActive = true, UpdatedUtc = now.AddDays(-18) },
+                new FinSysItemEntity { ProductNumber = 10005, StyleCode = "GS-10005", SkuCode = "KPS-PM-10005-BLK-UK8", ItemName = "Puma RS-X Efekt Heritage Sneaker", ItemKind = "Garment", BrandCode = "PM-DE", SubBrand = "Puma Select", Category = "Footwear", SubCategory = "Sneakers", ItemGroupCode = "FG-FOOT", Classification = "Fashion", Grade = "A", SeasonCode = "AW26", Gender = "Unisex", Fabric = "Mesh & Suede", Fit = "Standard", Colour = "Black", SizeGroup = "Footwear UK/IN", Size = "UK8 / IN42", EanBarcode = "4065452100051", BaseUom = "Pcs", Moq = 4, HsnCode = "6403", GstRatePercent = 18m, BasicRate = 4100m, Mrp = 8999m, SellingPrice = 7999m, StandardCost = 4100m, ValuationMethod = "FIFO", ReorderLevel = 6, MinStock = 3, MaxStock = 24, IsActive = true, UpdatedUtc = now.AddDays(-5) },
+                new FinSysItemEntity { ProductNumber = 10006, StyleCode = "GS-10006", SkuCode = "KPS-KM-10006-OLV-L", ItemName = "Kap Men Tailored Linen Nehru Jacket", ItemKind = "Garment", BrandCode = "KM-IN", SubBrand = "Kap Men Festive", Category = "Ethnic & Tailoring", SubCategory = "Nehru Jackets", ItemGroupCode = "FG-OWN", Classification = "Fashion", Grade = "A+", SeasonCode = "FEST26", Gender = "Men", Fabric = "Pure Belgian Linen", Fit = "Tailored Fit", Colour = "Olive", SizeGroup = "UK/IN", Size = "L", EanBarcode = "8904120100061", BaseUom = "Pcs", Moq = 10, HsnCode = "6203", GstRatePercent = 12m, BasicRate = 2150m, Mrp = 5499m, SellingPrice = 4999m, StandardCost = 2150m, ValuationMethod = "FIFO", ReorderLevel = 8, MinStock = 4, MaxStock = 30, IsActive = true, UpdatedUtc = now.AddDays(-4) },
+                new FinSysItemEntity { ProductNumber = 10007, StyleCode = "GS-10007", SkuCode = "KPS-KW-10007-MRN-M", ItemName = "Kap Women Chanderi Silk Festive Kurta Set", ItemKind = "Garment", BrandCode = "KW-IN", SubBrand = "Kap Women Studio", Category = "Women Ethnic", SubCategory = "Kurta Sets", ItemGroupCode = "FG-OWN", Classification = "Fashion", Grade = "A+", SeasonCode = "FEST26", Gender = "Women", Fabric = "Chanderi Silk Blend", Fit = "A-Line", Colour = "Maroon", SizeGroup = "UK/IN", Size = "M", EanBarcode = "8904120100078", BaseUom = "Pcs", Moq = 8, HsnCode = "6204", GstRatePercent = 12m, BasicRate = 2400m, Mrp = 5999m, SellingPrice = 5499m, StandardCost = 2400m, ValuationMethod = "FIFO", ReorderLevel = 8, MinStock = 4, MaxStock = 28, IsActive = true, UpdatedUtc = now.AddDays(-3) },
+                new FinSysItemEntity { ProductNumber = 10008, StyleCode = "GS-10008", SkuCode = "KPS-KK-10008-SKY-6Y", ItemName = "KapKids Embroidered Festive Bundi Set", ItemKind = "Garment", BrandCode = "KK-IN", SubBrand = "KapKids Occasion", Category = "Kids Wear", SubCategory = "Festive Sets", ItemGroupCode = "FG-OWN", Classification = "Fashion", Grade = "A", SeasonCode = "FEST26", Gender = "Kids", Fabric = "Cotton Silk", Fit = "Comfort Fit", Colour = "Sky Blue", SizeGroup = "Kids Age", Size = "6Y", EanBarcode = "8904120100085", BaseUom = "Pcs", Moq = 10, HsnCode = "6203", GstRatePercent = 12m, BasicRate = 1150m, Mrp = 2799m, SellingPrice = 2499m, StandardCost = 1150m, ValuationMethod = "FIFO", ReorderLevel = 10, MinStock = 5, MaxStock = 35, IsActive = true, UpdatedUtc = now.AddDays(-2) }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysStockLots.AnyAsync(ct))
+        {
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            db.FinSysStockLots.AddRange(
+                new FinSysStockLotEntity { LotCode = "LOT-2610-001", PurchaseBillNo = "TH-INV-26-0812", BillDate = today.AddDays(-52), LocationCode = "WH-MOH-01", SkuCode = "KPS-TH-10001-NVY-M", StyleCode = "GS-10001", BrandCode = "TH-US", ReceivedQty = 40, OnHandQty = 26, ReservedQty = 0, CostRate = 3050m, Mrp = 6299m, SellingPrice = 6299m, Status = "Open", CreatedUtc = now.AddDays(-52) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-014", PurchaseBillNo = "TH-INV-26-1094", BillDate = today.AddDays(-12), LocationCode = "STR-CHD-02", SkuCode = "KPS-TH-10001-NVY-M", StyleCode = "GS-10001", BrandCode = "TH-US", ReceivedQty = 18, OnHandQty = 14, ReservedQty = 2, CostRate = 3100m, Mrp = 6499m, SellingPrice = 6499m, Status = "Open", CreatedUtc = now.AddDays(-12) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-015", PurchaseBillNo = "TH-INV-26-1095", BillDate = today.AddDays(-10), LocationCode = "STR-CHD-01", SkuCode = "KPS-TH-10002-WHT-L", StyleCode = "GS-10002", BrandCode = "TH-US", ReceivedQty = 20, OnHandQty = 7, ReservedQty = 1, CostRate = 2450m, Mrp = 4999m, SellingPrice = 4999m, Status = "Open", CreatedUtc = now.AddDays(-10) },
+                new FinSysStockLotEntity { LotCode = "LOT-2610-022", PurchaseBillNo = "CK-INV-26-0441", BillDate = today.AddDays(-48), LocationCode = "STR-LDH-01", SkuCode = "KPS-CK-10003-BLK-M", StyleCode = "GS-10003", BrandCode = "CK-US", ReceivedQty = 16, OnHandQty = 5, ReservedQty = 0, CostRate = 1850m, Mrp = 3999m, SellingPrice = 3499m, Status = "Open", CreatedUtc = now.AddDays(-48) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-028", PurchaseBillNo = "LV-INV-26-0911", BillDate = today.AddDays(-18), LocationCode = "WH-MOH-01", SkuCode = "KPS-LV-10004-IND-32", StyleCode = "GS-10004", BrandCode = "LV-US", ReceivedQty = 48, OnHandQty = 34, ReservedQty = 0, CostRate = 2300m, Mrp = 4799m, SellingPrice = 4799m, Status = "Open", CreatedUtc = now.AddDays(-18) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-029", PurchaseBillNo = "LV-INV-26-0911", BillDate = today.AddDays(-14), LocationCode = "STR-CHD-02", SkuCode = "KPS-LV-10004-IND-32", StyleCode = "GS-10004", BrandCode = "LV-US", ReceivedQty = 14, OnHandQty = 11, ReservedQty = 1, CostRate = 2300m, Mrp = 4799m, SellingPrice = 4799m, Status = "Open", CreatedUtc = now.AddDays(-14) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-031", PurchaseBillNo = "PM-INV-26-0610", BillDate = today.AddDays(-6), LocationCode = "STR-DEL-DS1", SkuCode = "KPS-PM-10005-BLK-UK8", StyleCode = "GS-10005", BrandCode = "PM-DE", ReceivedQty = 12, OnHandQty = 9, ReservedQty = 1, CostRate = 4100m, Mrp = 8999m, SellingPrice = 7999m, Status = "Open", CreatedUtc = now.AddDays(-6) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-KM01", PurchaseBillNo = "DIR-KM-2611-01", BillDate = today.AddDays(-4), LocationCode = "WH-MOH-01", SkuCode = "KPS-KM-10006-OLV-L", StyleCode = "GS-10006", BrandCode = "KM-IN", ReceivedQty = 60, OnHandQty = 48, ReservedQty = 0, CostRate = 2150m, Mrp = 5499m, SellingPrice = 4999m, Status = "Open", CreatedUtc = now.AddDays(-4) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-KW01", PurchaseBillNo = "DIR-KW-2611-04", BillDate = today.AddDays(-3), LocationCode = "STR-CHD-01", SkuCode = "KPS-KW-10007-MRN-M", StyleCode = "GS-10007", BrandCode = "KW-IN", ReceivedQty = 16, OnHandQty = 12, ReservedQty = 1, CostRate = 2400m, Mrp = 5999m, SellingPrice = 5499m, Status = "Open", CreatedUtc = now.AddDays(-3) },
+                new FinSysStockLotEntity { LotCode = "LOT-2611-KK01", PurchaseBillNo = "DIR-KK-2611-02", BillDate = today.AddDays(-2), LocationCode = "STR-ASR-01", SkuCode = "KPS-KK-10008-SKY-6Y", StyleCode = "GS-10008", BrandCode = "KK-IN", ReceivedQty = 12, OnHandQty = 0, ReservedQty = 0, CostRate = 1150m, Mrp = 2799m, SellingPrice = 2499m, Status = "Exhausted", CreatedUtc = now.AddDays(-2) }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.FinSysStockMovements.AnyAsync(ct))
+        {
+            db.FinSysStockMovements.AddRange(
+                new FinSysStockMovementEntity { DocumentNo = "GRN-2611-014", MovementType = "GRN", LocationCode = "STR-CHD-02", SkuCode = "KPS-TH-10001-NVY-M", LotCode = "LOT-2611-014", QuantityDelta = 18, UnitCost = 3100m, Mrp = 6499m, ReferenceNo = "TH-INV-26-1094", Remarks = "Brand GRN inwarded with mapped size/colour", CreatedBy = "KPS-FIN-0201", CreatedUtc = now.AddDays(-12) },
+                new FinSysStockMovementEntity { DocumentNo = "IST-2611-004", MovementType = "TransferOut", LocationCode = "WH-MOH-01", CounterpartyLocationCode = "STR-CHD-02", SkuCode = "KPS-LV-10004-IND-32", LotCode = "LOT-2611-028", QuantityDelta = -14, UnitCost = 2300m, Mrp = 4799m, ReferenceNo = "IST-2611-004", Remarks = "Replenishment dispatch to Elante Mall", CreatedBy = "KPS-SCM-0301", CreatedUtc = now.AddDays(-14) },
+                new FinSysStockMovementEntity { DocumentNo = "IST-2611-004", MovementType = "TransferIn", LocationCode = "STR-CHD-02", CounterpartyLocationCode = "WH-MOH-01", SkuCode = "KPS-LV-10004-IND-32", LotCode = "LOT-2611-029", QuantityDelta = 14, UnitCost = 2300m, Mrp = 4799m, ReferenceNo = "IST-2611-004", Remarks = "Received from Mohali Central Warehouse", CreatedBy = "KPS-SCM-0301", CreatedUtc = now.AddDays(-14) },
+                new FinSysStockMovementEntity { DocumentNo = "GRN-2611-KM01", MovementType = "GRN", LocationCode = "WH-MOH-01", SkuCode = "KPS-KM-10006-OLV-L", LotCode = "LOT-2611-KM01", QuantityDelta = 60, UnitCost = 2150m, Mrp = 5499m, ReferenceNo = "DIR-KM-2611-01", Remarks = "Own-brand direct bill inward (Auto EAN)", CreatedBy = "KPS-SCM-0301", CreatedUtc = now.AddDays(-4) }
+            );
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task EnsurePortalSchemasAndTablesAsync(CancellationToken ct)
@@ -642,6 +913,7 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'sec') EXEC('CREATE SCHEMA [sec]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'comp') EXEC('CREATE SCHEMA [comp]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'prod') EXEC('CREATE SCHEMA [prod]');
+            IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'inv') EXEC('CREATE SCHEMA [inv]');
 
             IF OBJECT_ID('vm.PspdAllocations', 'U') IS NULL
                 CREATE TABLE [vm].[PspdAllocations] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [StoreCode] nvarchar(40) NOT NULL, [StoreName] nvarchar(140) NOT NULL, [BrandSlug] nvarchar(60) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [Category] nvarchar(80) NOT NULL, [FloorSqFt] decimal(18,2) NOT NULL, [DailyProfitInr] decimal(18,2) NOT NULL, [UpdatedUtc] datetimeoffset NOT NULL);
@@ -726,6 +998,181 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                 CREATE TABLE [comp].[QualityInspections] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [LotCode] nvarchar(60) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [StyleCode] nvarchar(60) NOT NULL, [SampleSize] int NOT NULL, [DefectCount] int NOT NULL, [Grade] nvarchar(20) NOT NULL, [Decision] nvarchar(40) NOT NULL, [InspectedUtc] datetimeoffset NOT NULL);
             IF OBJECT_ID('prod.OwnBrandProductionBatches', 'U') IS NULL
                 CREATE TABLE [prod].[OwnBrandProductionBatches] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [BatchCode] nvarchar(40) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [Category] nvarchar(80) NOT NULL, [ManufacturerName] nvarchar(180) NOT NULL, [GeneratedSkuSeries] nvarchar(120) NOT NULL, [GeneratedEanPrefix] nvarchar(40) NOT NULL, [Quantity] int NOT NULL, [DirectBillAmount] decimal(18,2) NOT NULL, [Status] nvarchar(80) NOT NULL, [CreatedUtc] datetimeoffset NOT NULL);
+
+            IF OBJECT_ID('fin.ChartOfAccounts', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [fin].[ChartOfAccounts] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [AccountCode] nvarchar(30) NOT NULL,
+                    [AccountName] nvarchar(180) NOT NULL,
+                    [AccountType] nvarchar(30) NOT NULL,
+                    [AccountGroup] nvarchar(100) NOT NULL,
+                    [Level] int NOT NULL,
+                    [Nature] nvarchar(8) NOT NULL,
+                    [Currency] nvarchar(10) NOT NULL,
+                    [IsPostable] bit NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_ChartOfAccounts_Tenant_Code] ON [fin].[ChartOfAccounts] ([TenantKey], [AccountCode]);
+            END;
+
+            IF OBJECT_ID('inv.Locations', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[Locations] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [Name] nvarchar(160) NOT NULL,
+                    [LocationType] nvarchar(30) NOT NULL,
+                    [LocationGroup] nvarchar(80) NOT NULL,
+                    [City] nvarchar(80) NOT NULL,
+                    [State] nvarchar(80) NOT NULL,
+                    [Pincode] nvarchar(20) NOT NULL,
+                    [Gstin] nvarchar(30) NOT NULL,
+                    [CostCentreCode] nvarchar(60) NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Locations_Tenant_Code] ON [inv].[Locations] ([TenantKey], [LocationCode]);
+            END;
+
+            IF OBJECT_ID('inv.Seasons', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[Seasons] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [SeasonCode] nvarchar(30) NOT NULL,
+                    [Name] nvarchar(120) NOT NULL,
+                    [SeasonType] nvarchar(40) NOT NULL,
+                    [FreshWindowStart] date NOT NULL,
+                    [FreshWindowEnd] date NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Seasons_Tenant_Code] ON [inv].[Seasons] ([TenantKey], [SeasonCode]);
+            END;
+
+            IF OBJECT_ID('inv.HsnCodes', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[HsnCodes] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [Code] nvarchar(20) NOT NULL,
+                    [Kind] nvarchar(10) NOT NULL,
+                    [Description] nvarchar(200) NOT NULL,
+                    [Chapter] nvarchar(20) NOT NULL,
+                    [GstRatePercent] decimal(5,2) NOT NULL,
+                    [CessPercent] decimal(5,2) NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_HsnCodes_Tenant_Code] ON [inv].[HsnCodes] ([TenantKey], [Code]);
+            END;
+
+            IF OBJECT_ID('inv.BrandAttributeMaps', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[BrandAttributeMaps] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [BrandCode] nvarchar(30) NOT NULL,
+                    [AttributeType] nvarchar(20) NOT NULL,
+                    [BrandValue] nvarchar(60) NOT NULL,
+                    [KapsonStandardGroup] nvarchar(60) NOT NULL,
+                    [KapsonValue] nvarchar(60) NOT NULL,
+                    [IsActive] bit NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_BrandAttributeMaps_Unique] ON [inv].[BrandAttributeMaps] ([TenantKey], [BrandCode], [AttributeType], [BrandValue]);
+            END;
+
+            IF OBJECT_ID('inv.Items', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[Items] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [ProductNumber] int NOT NULL,
+                    [StyleCode] nvarchar(40) NOT NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [ItemName] nvarchar(180) NOT NULL,
+                    [ItemKind] nvarchar(30) NOT NULL,
+                    [BrandCode] nvarchar(30) NOT NULL,
+                    [SubBrand] nvarchar(80) NOT NULL,
+                    [Category] nvarchar(80) NOT NULL,
+                    [SubCategory] nvarchar(80) NOT NULL,
+                    [ItemGroupCode] nvarchar(40) NOT NULL,
+                    [Classification] nvarchar(20) NOT NULL,
+                    [Grade] nvarchar(12) NOT NULL,
+                    [SeasonCode] nvarchar(30) NOT NULL,
+                    [Gender] nvarchar(30) NOT NULL,
+                    [Fabric] nvarchar(80) NOT NULL,
+                    [Fit] nvarchar(50) NOT NULL,
+                    [Colour] nvarchar(40) NOT NULL,
+                    [SizeGroup] nvarchar(30) NOT NULL,
+                    [Size] nvarchar(24) NOT NULL,
+                    [EanBarcode] nvarchar(40) NOT NULL,
+                    [BaseUom] nvarchar(20) NOT NULL,
+                    [Moq] int NOT NULL,
+                    [HsnCode] nvarchar(20) NOT NULL,
+                    [GstRatePercent] decimal(5,2) NOT NULL,
+                    [BasicRate] decimal(18,2) NOT NULL,
+                    [Mrp] decimal(18,2) NOT NULL,
+                    [SellingPrice] decimal(18,2) NOT NULL,
+                    [StandardCost] decimal(18,2) NOT NULL,
+                    [ValuationMethod] nvarchar(24) NOT NULL,
+                    [ReorderLevel] int NOT NULL,
+                    [MinStock] int NOT NULL,
+                    [MaxStock] int NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Items_Tenant_Sku] ON [inv].[Items] ([TenantKey], [SkuCode]);
+                CREATE INDEX [IX_Items_Tenant_Brand] ON [inv].[Items] ([TenantKey], [BrandCode]);
+            END;
+
+            IF OBJECT_ID('inv.StockLots', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[StockLots] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [LotCode] nvarchar(60) NOT NULL,
+                    [PurchaseBillNo] nvarchar(80) NOT NULL,
+                    [BillDate] date NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [StyleCode] nvarchar(40) NOT NULL,
+                    [BrandCode] nvarchar(30) NOT NULL,
+                    [ReceivedQty] int NOT NULL,
+                    [OnHandQty] int NOT NULL,
+                    [ReservedQty] int NOT NULL,
+                    [CostRate] decimal(18,2) NOT NULL,
+                    [Mrp] decimal(18,2) NOT NULL,
+                    [SellingPrice] decimal(18,2) NOT NULL,
+                    [Status] nvarchar(20) NOT NULL,
+                    [CreatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE INDEX [IX_StockLots_Tenant_Loc_Sku] ON [inv].[StockLots] ([TenantKey], [LocationCode], [SkuCode], [Status]);
+                CREATE INDEX [IX_StockLots_Tenant_Lot_Loc] ON [inv].[StockLots] ([TenantKey], [LotCode], [LocationCode]);
+            END;
+
+            IF OBJECT_ID('inv.StockMovements', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [inv].[StockMovements] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [DocumentNo] nvarchar(60) NOT NULL,
+                    [MovementType] nvarchar(30) NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [CounterpartyLocationCode] nvarchar(40) NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [LotCode] nvarchar(60) NOT NULL,
+                    [QuantityDelta] int NOT NULL,
+                    [UnitCost] decimal(18,2) NOT NULL,
+                    [Mrp] decimal(18,2) NOT NULL,
+                    [ReferenceNo] nvarchar(80) NOT NULL,
+                    [Remarks] nvarchar(300) NOT NULL,
+                    [CreatedBy] nvarchar(100) NOT NULL,
+                    [CreatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE INDEX [IX_StockMovements_Tenant_Created] ON [inv].[StockMovements] ([TenantKey], [CreatedUtc]);
+                CREATE INDEX [IX_StockMovements_Tenant_Loc_Sku] ON [inv].[StockMovements] ([TenantKey], [LocationCode], [SkuCode]);
+            END;
             """;
 
         await db.Database.ExecuteSqlRawAsync(sql, ct);

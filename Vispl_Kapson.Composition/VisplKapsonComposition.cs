@@ -58,6 +58,8 @@ public static class VisplKapsonComposition
         services.AddScoped<ICareersManager, CareersManager>();
         services.AddScoped<IEnterprisePortalManager, EnterprisePortalManager>();
         services.AddScoped<IFinSysJournalManager, FinSysJournalManager>();
+        services.AddScoped<IFinSysCoreManager, FinSysCoreManager>();
+        services.AddSingleton<IExcelWorkbookService, Vispl_Kapson.BM.Excel.ExcelWorkbookService>();
         services.AddScoped<IInfraDiagnosticsManager, InfraDiagnosticsManager>();
 
         // 4. UI ViewModels Layer

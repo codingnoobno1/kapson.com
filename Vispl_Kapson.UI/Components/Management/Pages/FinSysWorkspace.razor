@@ -1,0 +1,970 @@
+@page "/kapmanage/finsys"
+@page "/kapmanage/finsys/{Section}"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+@inject IExcelWorkbookService ExcelService
+
+<PageTitle>VISPL FinSys | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head">
+            <h2>Workspace Access</h2>
+            <span>Restricted</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for VISPL FinSys</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Your account role (<strong>@UserPortal</strong>) does not have access to VISPL FinSys Masters &amp; Stock workspaces.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">FS</div>
+            <div>
+                <span class="admin-kicker">VISPL FINSYS · MASTERS · INVENTORY · BILL-WISE FIFO STOCK</span>
+                <h1>VISPL FinSys Workspace</h1>
+                <p>Single source of truth for Chart of Accounts, Locations, Garment Item Master, Brand Size/Colour Mappings, and Bill-Wise FIFO Stock Lots.</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">KAPSON-RETAIL · FY 2026-27</span>
+                    <span class="vispl-meta-pill green">● Scope: @WorkspaceScopeLabel</span>
+                    <span class="vispl-meta-pill">Valuation: FIFO (Bill-Wise Lots)</span>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="admin-button secondary" href="/kapmanage/finance">Vouchers &amp; Financial Ledger →</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync" disabled="@IsLoading">
+                @(IsLoading ? "Refreshing…" : "Refresh Data ↻")
+            </button>
+        </div>
+    </div>
+
+    @* RBAC-Scoped FinSys Section Bar *@
+    <div class="vispl-filter-bar" style="margin-bottom:16px;">
+        <span class="vispl-filter-label">Workspace</span>
+        <div class="vispl-pill-group wrap">
+            @if (CanViewStock)
+            {
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "stock" ? "active" : null)" @onclick='() => ActiveTab = "stock"'>Stock Summary &amp; FIFO Lots</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "tx" ? "active" : null)" @onclick='() => ActiveTab = "tx"'>GRN, Opening Stock &amp; Transfers</button>
+            }
+            @if (CanViewInventoryMasters)
+            {
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "items" ? "active" : null)" @onclick='() => ActiveTab = "items"'>Item Master (@(Data?.Items.Count ?? 0))</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "masters-inv" ? "active" : null)" @onclick='() => ActiveTab = "masters-inv"'>Brands, Seasons, HSN &amp; Maps</button>
+            }
+            @if (CanViewAccountingMasters || CanViewLocations)
+            {
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "masters-fin" ? "active" : null)" @onclick='() => ActiveTab = "masters-fin"'>@(CanViewAccountingMasters ? "Chart of Accounts & Locations" : "Locations Master")</button>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Data is not null)
+    {
+        @* ═══════════════════════════════════════════════════════════════════════════
+           TAB 1: STOCK SUMMARY & BILL-WISE FIFO LOTS (F3)
+           ═══════════════════════════════════════════════════════════════════════════ *@
+        @if (ActiveTab == "stock" && CanViewStock)
+        {
+            <div class="infra-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));">
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;border:@(StockStatusFilter == "all" ? "2px solid #0f2048" : "1px solid #dbe4f0");" @onclick='() => StockStatusFilter = "all"'>
+                    <small>Total Stock Value (FIFO)</small>
+                    <strong>₹@Data.TotalStockValueInr.ToString("N0")</strong>
+                    <em class="ok">@Data.TotalOnHandUnits.ToString("N0") pcs across @Data.ActiveLocationsHoldingStock locations</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;border:@(StockStatusFilter == "Healthy" ? "2px solid #0f2048" : "1px solid #dbe4f0");" @onclick='() => StockStatusFilter = "Healthy"'>
+                    <small>Healthy Stock Rows</small>
+                    <strong>@Data.StockSummary.Count(r => r.StockStatus == "Healthy")</strong>
+                    <em class="ok">Within Min–Max Band</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;border:@(StockStatusFilter == "Reorder" ? "2px solid #0f2048" : "1px solid #dbe4f0");" @onclick='() => StockStatusFilter = "Reorder"'>
+                    <small>At / Below Reorder</small>
+                    <strong>@Data.AtOrBelowReorderCount</strong>
+                    <em class="@(Data.AtOrBelowReorderCount > 0 ? "warn" : "ok")">Click to filter reorder rows</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;border:@(StockStatusFilter == "OutOfStock" ? "2px solid #0f2048" : "1px solid #dbe4f0");" @onclick='() => StockStatusFilter = "OutOfStock"'>
+                    <small>Out of Stock</small>
+                    <strong>@Data.OutOfStockCount</strong>
+                    <em class="@(Data.OutOfStockCount > 0 ? "err" : "ok")">Zero on-hand</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;border:@(StockViewMode == "lots" && OnlyAgeingOver45 ? "2px solid #0f2048" : "1px solid #dbe4f0");" @onclick="FilterAgeingOver45">
+                    <small>Ageing &gt; 45 Days (IST Due)</small>
+                    <strong>@Data.AgeingOver45DaysLots lots</strong>
+                    <em class="@(Data.AgeingOver45DaysLots > 0 ? "warn" : "ok")">Click for FIFO lot drill-down</em>
+                </button>
+            </div>
+
+            <div class="vispl-filter-bar">
+                <div class="vispl-pill-group">
+                    <button type="button" class="vispl-pill-btn @(StockViewMode == "summary" ? "active" : null)" @onclick='() => { StockViewMode = "summary"; OnlyAgeingOver45 = false; }'>Location × SKU Summary</button>
+                    <button type="button" class="vispl-pill-btn @(StockViewMode == "lots" ? "active" : null)" @onclick='() => StockViewMode = "lots"'>Bill-Wise FIFO Lots (@Data.StockLots.Count)</button>
+                </div>
+                <select @bind="StockLocationFilter" style="min-width:170px;">
+                    <option value="">All Locations</option>
+                    @foreach (var loc in Data.Locations)
+                    {
+                        <option value="@loc.LocationCode">@loc.LocationCode · @loc.LocationType</option>
+                    }
+                </select>
+                <select @bind="StockBrandFilter" style="min-width:150px;">
+                    <option value="">All Brands</option>
+                    @foreach (var b in Data.Brands)
+                    {
+                        <option value="@b.BrandCode">@b.BrandName</option>
+                    }
+                </select>
+                <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;">
+                    <a class="admin-button secondary" href="@BuildExportUrl(StockViewMode == "lots" ? "stock-lots" : "stock-summary", "xlsx")">Excel (.xlsx)</a>
+                    <a class="admin-button secondary" href="@BuildExportUrl(StockViewMode == "lots" ? "stock-lots" : "stock-summary", "csv")">CSV</a>
+                </div>
+            </div>
+
+            @if (StockViewMode == "summary")
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title">
+                        <div><span>@FilteredSummary.Count</span><h2>Location-Wise Stock Summary</h2></div>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead>
+                                <tr>
+                                    <th>Location</th><th>SKU / Item</th><th>Brand</th><th>Class</th><th>Colour · Size</th>
+                                    <th>On Hand</th><th>Reserved</th><th>Avail</th><th>Min / Reorder / Max</th>
+                                    <th>Avg Cost</th><th>MRP</th><th>Stock Value</th><th>Age</th><th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in FilteredSummary)
+                                {
+                                    <tr>
+                                        <td><strong>@r.LocationCode</strong><br /><small style="color:#64748b;">@r.LocationType · @r.LocationName</small></td>
+                                        <td><strong>@r.SkuCode</strong><br /><small style="color:#64748b;">@r.ItemName</small></td>
+                                        <td>@r.BrandCode</td>
+                                        <td><span class="vispl-status-pill @(r.Classification == "Core" ? "info" : "ok")">@r.Classification</span></td>
+                                        <td>@r.Colour · @r.Size</td>
+                                        <td><strong>@r.OnHandQty</strong></td>
+                                        <td>@r.ReservedQty</td>
+                                        <td><strong>@r.AvailableQty</strong></td>
+                                        <td>@r.MinStock / @r.ReorderLevel / @r.MaxStock</td>
+                                        <td>₹@r.AvgCost.ToString("N0")</td>
+                                        <td>₹@r.Mrp.ToString("N0")</td>
+                                        <td><strong>₹@r.StockValue.ToString("N0")</strong></td>
+                                        <td>@(r.MaxAgeingDays)d</td>
+                                        <td><span class="vispl-status-pill @(r.StockStatus == "Healthy" ? "ok" : r.StockStatus == "OutOfStock" ? "err" : "warn")">@r.StockStatus</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+            else
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title">
+                        <div><span>@FilteredLots.Count</span><h2>Bill-Wise FIFO Stock Lots @(OnlyAgeingOver45 ? "(Ageing > 45 Days)" : "")</h2></div>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead>
+                                <tr>
+                                    <th>Lot Code</th><th>Purchase Bill</th><th>Bill Date</th><th>Location</th><th>SKU / Item</th>
+                                    <th>Received</th><th>On Hand</th><th>Reserved</th><th>Cost Rate</th><th>MRP</th><th>Lot Value</th><th>Age</th><th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in FilteredLots)
+                                {
+                                    <tr>
+                                        <td><strong>@l.LotCode</strong></td>
+                                        <td>@l.PurchaseBillNo</td>
+                                        <td>@l.BillDate.ToString("dd-MMM-yyyy")</td>
+                                        <td><strong>@l.LocationCode</strong><br /><small style="color:#64748b;">@l.LocationType</small></td>
+                                        <td><strong>@l.SkuCode</strong><br /><small style="color:#64748b;">@l.ItemName</small></td>
+                                        <td>@l.ReceivedQty</td>
+                                        <td><strong>@l.OnHandQty</strong></td>
+                                        <td>@l.ReservedQty</td>
+                                        <td>₹@l.CostRate.ToString("N0")</td>
+                                        <td>₹@l.Mrp.ToString("N0")</td>
+                                        <td><strong>₹@l.StockValue.ToString("N0")</strong></td>
+                                        <td><span class="vispl-status-pill @(l.AgeingDays > 45 && l.OnHandQty > 0 ? "warn" : "info")">@(l.AgeingDays)d</span></td>
+                                        <td><span class="vispl-status-pill @(l.Status == "Open" ? "ok" : "err")">@l.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+        }
+
+        @* ═══════════════════════════════════════════════════════════════════════════
+           TAB 2: ITEM MASTER (F2 — 7-SECTION WIZARD + EXCEL IMPORT/EXPORT)
+           ═══════════════════════════════════════════════════════════════════════════ *@
+        @if (ActiveTab == "items" && CanViewInventoryMasters)
+        {
+            <div class="infra-kpi-grid">
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ItemClassFilter = "all"'>
+                    <small>Active Garment SKUs</small>
+                    <strong>@Data.Items.Count</strong>
+                    <em class="ok">@Data.Brands.Count brands · @Data.Seasons.Count seasons</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ItemClassFilter = "Core"'>
+                    <small>Core (Max 15% Disc)</small>
+                    <strong>@Data.Items.Count(i => i.Classification == "Core")</strong>
+                    <em class="ok">Never-Out-of-Stock Lines</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ItemClassFilter = "Fashion"'>
+                    <small>Fashion (Max 45% Disc)</small>
+                    <strong>@Data.Items.Count(i => i.Classification == "Fashion")</strong>
+                    <em class="ok">Seasonal &amp; Festive Drops</em>
+                </button>
+                <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ItemClassFilter = "low"'>
+                    <small>At / Below Reorder</small>
+                    <strong>@Data.Items.Count(i => i.TotalOnHandQty <= i.ReorderLevel)</strong>
+                    <em class="warn">Click to filter low stock SKUs</em>
+                </button>
+            </div>
+
+            <div class="vispl-filter-bar">
+                <input type="search" placeholder="Search SKU, Style, Item, EAN, HSN…" style="min-width:240px;" @bind="ItemSearch" @bind:event="oninput" />
+                <select @bind="ItemBrandFilter">
+                    <option value="">All Brands</option>
+                    @foreach (var b in Data.Brands) { <option value="@b.BrandCode">@b.BrandName</option> }
+                </select>
+                <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="admin-button secondary" @onclick="() => ShowImportPanel = !ShowImportPanel">↑ Import Excel/CSV</button>
+                    <a class="admin-button secondary" href="@BuildExportUrl("items", "xlsx")">Excel (.xlsx)</a>
+                    <a class="admin-button secondary" href="@BuildExportUrl("items", "csv")">CSV</a>
+                    <button type="button" class="admin-button gold" @onclick="StartNewItem">+ New Item</button>
+                </div>
+            </div>
+
+            @if (ShowImportPanel)
+            {
+                <section class="admin-panel vispl-navy-card" style="margin-bottom:16px;">
+                    <div class="vispl-navy-card-head">
+                        <h2>Excel / CSV Import Wizard (Idempotent Validation)</h2>
+                        <span>I-01 Items · I-03 Opening Stock</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+                            <select @bind="ImportTemplateKey">
+                                <option value="brand-items">I-01 · Brand Product &amp; SKU File</option>
+                                <option value="opening-stock">I-03 · Opening Stock (FIFO Lots)</option>
+                            </select>
+                            <a class="admin-button secondary" href="/api/erp/finsys/template/@ImportTemplateKey?format=xlsx">Download .xlsx Template</a>
+                            <a class="admin-button secondary" href="/api/erp/finsys/template/@ImportTemplateKey?format=csv">Download .csv Template</a>
+                            <InputFile OnChange="OnImportFileSelectedAsync" accept=".xlsx,.csv" />
+                        </div>
+
+                        @if (ImportPreview is not null)
+                        {
+                            <div class="vispl-banner-pills" style="margin-bottom:12px;">
+                                <span class="vispl-meta-pill navy">Total Rows: @ImportPreview.TotalRows</span>
+                                <span class="vispl-meta-pill green">Valid: @ImportPreview.ValidCount</span>
+                                <span class="vispl-meta-pill amber">Warnings (Update): @ImportPreview.WarningCount</span>
+                                <span class="vispl-meta-pill" style="background:#fee2e2;color:#991b1b;">Errors: @ImportPreview.ErrorCount</span>
+                            </div>
+                            <div class="admin-table-wrap" style="max-height:240px;overflow:auto;">
+                                <table class="audit-table">
+                                    <thead><tr><th>Row</th><th>Business Key</th><th>Summary</th><th>Status</th><th>Validation Message</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in ImportPreview.Rows)
+                                        {
+                                            <tr>
+                                                <td>@r.RowNumber</td>
+                                                <td><strong>@r.BusinessKey</strong></td>
+                                                <td>@r.Summary</td>
+                                                <td><span class="vispl-status-pill @(r.Status == "Valid" ? "ok" : r.Status == "Warning" ? "warn" : "err")">@r.Status</span></td>
+                                                <td>@r.Message</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div style="margin-top:12px;display:flex;gap:10px;">
+                                <button type="button" class="admin-button primary" disabled="@(IsCommittingImport || (ImportPreview.ValidCount + ImportPreview.WarningCount) == 0)" @onclick="CommitImportAsync">
+                                    @(IsCommittingImport ? "Committing…" : $"Commit {ImportPreview.ValidCount + ImportPreview.WarningCount} Valid Row(s) →")
+                                </button>
+                                <button type="button" class="admin-button secondary" @onclick="ClearImport">Cancel</button>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+
+            @if (ShowItemEditor)
+            {
+                <section class="admin-panel vispl-navy-card" style="margin-bottom:16px;">
+                    <div class="vispl-navy-card-head">
+                        <h2>@(ItemEditor.Id == 0 ? "New Garment Item (7-Section KAPSONS Master)" : $"Edit Item — {ItemEditor.SkuCode}")</h2>
+                        <span>Valuation: FIFO (Locked)</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div class="admin-form-grid">
+                            <label>Item Name *<input @bind="ItemEditor.ItemName" placeholder="e.g. Tommy Hilfiger Heritage Oxford Shirt" /></label>
+                            <label>Brand *
+                                <select @bind="ItemEditor.BrandCode">
+                                    @foreach (var b in Data.Brands) { <option value="@b.BrandCode">@b.BrandName (@b.BrandCode · @b.OwnershipType)</option> }
+                                </select>
+                            </label>
+                            <label>Sub-Brand (PM-08)<input @bind="ItemEditor.SubBrand" placeholder="e.g. TH Classic / Kap Men Festive" /></label>
+                            <label>Product No. (0 = Auto PM-02)<input type="number" @bind="ItemEditor.ProductNumber" /></label>
+                            <label>Style Code (blank = Auto GS-No)<input @bind="ItemEditor.StyleCode" /></label>
+                            <label>SKU Code (blank = Auto Generated)<input @bind="ItemEditor.SkuCode" /></label>
+                            <label>Classification (PM-04)
+                                <select @bind="ItemEditor.Classification">
+                                    <option value="Core">Core (Max 15% Discount)</option>
+                                    <option value="Fashion">Fashion (Max 45% Discount)</option>
+                                </select>
+                            </label>
+                            <label>Grade (PR-02)
+                                <select @bind="ItemEditor.Grade">
+                                    <option value="A+">A+ Flagship</option>
+                                    <option value="A">A Standard</option>
+                                    <option value="B">B Value</option>
+                                </select>
+                            </label>
+                            <label>Category<input @bind="ItemEditor.Category" placeholder="Shirts / Denim / Footwear" /></label>
+                            <label>Sub-Category<input @bind="ItemEditor.SubCategory" placeholder="Casual Shirts" /></label>
+                            <label>Season
+                                <select @bind="ItemEditor.SeasonCode">
+                                    @foreach (var s in Data.Seasons) { <option value="@s.SeasonCode">@s.SeasonCode · @s.Name</option> }
+                                </select>
+                            </label>
+                            <label>Gender
+                                <select @bind="ItemEditor.Gender">
+                                    <option>Men</option><option>Women</option><option>Kids</option><option>Unisex</option>
+                                </select>
+                            </label>
+                            <label>Fabric<input @bind="ItemEditor.Fabric" /></label>
+                            <label>Fit<input @bind="ItemEditor.Fit" /></label>
+                            <label>Colour<input @bind="ItemEditor.Colour" /></label>
+                            <label>Size<input @bind="ItemEditor.Size" /></label>
+                            <label>HSN Code (Auto GST)
+                                <select @bind="ItemEditor.HsnCode">
+                                    @foreach (var h in Data.HsnCodes) { <option value="@h.Code">@h.Code · @h.GstRatePercent% · @h.Description</option> }
+                                </select>
+                            </label>
+                            <label>EAN Barcode (blank = Auto Own-Brand)<input @bind="ItemEditor.EanBarcode" /></label>
+                            <label>Basic Rate / Cost (₹)<input type="number" step="0.01" @bind="ItemEditor.BasicRate" /></label>
+                            <label>MRP (₹)<input type="number" step="0.01" @bind="ItemEditor.Mrp" /></label>
+                            <label>Selling Price (₹)<input type="number" step="0.01" @bind="ItemEditor.SellingPrice" /></label>
+                            <label>Min Stock<input type="number" @bind="ItemEditor.MinStock" /></label>
+                            <label>Reorder Level<input type="number" @bind="ItemEditor.ReorderLevel" /></label>
+                            <label>Max Stock<input type="number" @bind="ItemEditor.MaxStock" /></label>
+                        </div>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button type="button" class="admin-button primary" @onclick="SaveItemAsync">Save Item to FinSys Master →</button>
+                            <button type="button" class="admin-button secondary" @onclick="() => ShowItemEditor = false">Cancel</button>
+                        </div>
+                    </div>
+                </section>
+            }
+
+            <section class="admin-panel">
+                <div class="admin-section-title"><div><span>@FilteredItems.Count</span><h2>Garment Item Master</h2></div></div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Prod # / Style</th><th>SKU &amp; Item</th><th>Brand · Season</th><th>Class · Grade</th>
+                                <th>Colour · Size</th><th>HSN · GST</th><th>Cost / MRP</th><th>On Hand</th><th>Stock Value</th><th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in FilteredItems)
+                            {
+                                <tr>
+                                    <td><strong>#@item.ProductNumber</strong><br /><small style="color:#64748b;">@item.StyleCode</small></td>
+                                    <td><strong>@item.SkuCode</strong><br /><small style="color:#64748b;">@item.ItemName</small></td>
+                                    <td>@item.BrandCode · @item.SeasonCode<br /><small style="color:#64748b;">@item.Category</small></td>
+                                    <td><span class="vispl-status-pill @(item.Classification == "Core" ? "info" : "ok")">@item.Classification · @item.Grade</span></td>
+                                    <td>@item.Colour · @item.Size</td>
+                                    <td>@item.HsnCode (@item.GstRatePercent%)</td>
+                                    <td>₹@item.BasicRate.ToString("N0") / <strong>₹@item.Mrp.ToString("N0")</strong></td>
+                                    <td><strong>@item.TotalOnHandQty</strong></td>
+                                    <td>₹@item.TotalStockValue.ToString("N0")</td>
+                                    <td><button type="button" class="admin-button secondary" style="min-height:28px;padding:0 10px;" @onclick="() => EditItem(item)">Edit</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ═══════════════════════════════════════════════════════════════════════════
+           TAB 3: GRN, OPENING STOCK & FIFO STOCK TRANSFERS (F3)
+           ═══════════════════════════════════════════════════════════════════════════ *@
+        @if (ActiveTab == "tx" && CanViewStock)
+        {
+            <div class="vispl-workspace-split equal" style="margin-bottom:16px;">
+                <section class="admin-panel vispl-navy-card">
+                    <div class="vispl-navy-card-head">
+                        <h2>Post GRN / Opening Stock (FIFO Lot)</h2>
+                        <span>Auto 0.1% TCS on GRN</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div class="admin-form-grid">
+                            <label>Document Type
+                                <select @bind="ReceiptReq.MovementType">
+                                    <option value="GRN">Goods Receipt Note (GRN + Auto TCS)</option>
+                                    <option value="OpeningStock">Opening Stock (Migration Lot)</option>
+                                </select>
+                            </label>
+                            <label>Receiving Location
+                                <select @bind="ReceiptReq.LocationCode">
+                                    @foreach (var loc in Data.Locations.Where(l => l.IsActive)) { <option value="@loc.LocationCode">@loc.LocationCode · @loc.Name</option> }
+                                </select>
+                            </label>
+                            <label class="span-two">SKU
+                                <select @bind="ReceiptReq.SkuCode">
+                                    @foreach (var i in Data.Items) { <option value="@i.SkuCode">@i.SkuCode — @i.ItemName (MRP ₹@i.Mrp.ToString("N0"))</option> }
+                                </select>
+                            </label>
+                            <label>Purchase Bill No.<input @bind="ReceiptReq.PurchaseBillNo" placeholder="e.g. TH-INV-26-1205" /></label>
+                            <label>Bill Date<input type="date" @bind="ReceiptReq.BillDate" /></label>
+                            <label>Quantity (Pcs)<input type="number" min="1" @bind="ReceiptReq.Quantity" /></label>
+                            <label>Cost Rate (0 = Item Basic)<input type="number" step="0.01" @bind="ReceiptReq.CostRate" /></label>
+                            <label>MRP (0 = Item MRP)<input type="number" step="0.01" @bind="ReceiptReq.Mrp" /></label>
+                            <label>Brand Size (Optional GRN Guard)<input @bind="ReceiptReq.BrandSizeInput" placeholder="e.g. 06 (blocks if unmapped)" /></label>
+                            <label>Brand Colour (Optional GRN Guard)<input @bind="ReceiptReq.BrandColourInput" placeholder="e.g. DW5 (blocks if unmapped)" /></label>
+                            <label>Remarks<input @bind="ReceiptReq.Remarks" placeholder="Gate pass / supplier challan" /></label>
+                        </div>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button type="button" class="admin-button primary" @onclick="PostReceiptAsync">Post FIFO Receipt →</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="admin-panel vispl-navy-card">
+                    <div class="vispl-navy-card-head">
+                        <h2>Inter-Store / Warehouse Stock Transfer</h2>
+                        <span>Strict FIFO Oldest-Lot-First</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div class="admin-form-grid">
+                            <label>From Location
+                                <select @bind="TransferReq.FromLocationCode">
+                                    @foreach (var loc in Data.Locations.Where(l => l.IsActive)) { <option value="@loc.LocationCode">@loc.LocationCode · @loc.LocationType</option> }
+                                </select>
+                            </label>
+                            <label>To Location
+                                <select @bind="TransferReq.ToLocationCode">
+                                    @foreach (var loc in Data.Locations.Where(l => l.IsActive)) { <option value="@loc.LocationCode">@loc.LocationCode · @loc.LocationType</option> }
+                                </select>
+                            </label>
+                            <label class="span-two">SKU to Transfer
+                                <select @bind="TransferReq.SkuCode">
+                                    @foreach (var i in Data.Items) { <option value="@i.SkuCode">@i.SkuCode — @i.ItemName (Chain On-Hand: @i.TotalOnHandQty)</option> }
+                                </select>
+                            </label>
+                            <label>Quantity (Pcs)<input type="number" min="1" @bind="TransferReq.Quantity" /></label>
+                            <label>Transfer Note<input @bind="TransferReq.Remarks" /></label>
+                        </div>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button type="button" class="admin-button gold" @onclick="PostTransferAsync">Dispatch FIFO Transfer →</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.RecentMovements.Count</span><h2>Immutable Stock Movement Ledger</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="@BuildExportUrl("movements", "xlsx")">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="@BuildExportUrl("movements", "csv")">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Doc No</th><th>Type</th><th>Location</th><th>Counterparty</th><th>SKU</th><th>Lot</th><th>Qty</th><th>Cost</th><th>Ref</th><th>By</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in Data.RecentMovements)
+                            {
+                                <tr>
+                                    <td><strong>@m.DocumentNo</strong></td>
+                                    <td><span class="vispl-status-pill @(m.QuantityDelta >= 0 ? "ok" : "warn")">@m.MovementType</span></td>
+                                    <td><strong>@m.LocationCode</strong></td>
+                                    <td>@(m.CounterpartyLocationCode ?? "—")</td>
+                                    <td>@m.SkuCode</td>
+                                    <td>@m.LotCode</td>
+                                    <td><strong>@(m.QuantityDelta > 0 ? $"+{m.QuantityDelta}" : m.QuantityDelta.ToString())</strong></td>
+                                    <td>₹@m.UnitCost.ToString("N0")</td>
+                                    <td>@m.ReferenceNo</td>
+                                    <td>@m.CreatedBy</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ═══════════════════════════════════════════════════════════════════════════
+           TAB 4: INVENTORY MASTERS (BRANDS, SEASONS, HSN & BRAND SIZE/COLOUR MAPS)
+           ═══════════════════════════════════════════════════════════════════════════ *@
+        @if (ActiveTab == "masters-inv" && CanViewInventoryMasters)
+        {
+            <div class="vispl-workspace-split equal" style="margin-bottom:16px;">
+                <section class="admin-panel">
+                    <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                        <div><span>@Data.BrandMaps.Count</span><h2>Brand Size &amp; Colour Mapping (§6.2)</h2></div>
+                        <a class="admin-button secondary" href="@BuildExportUrl("brand-maps", "xlsx")">Excel</a>
+                    </div>
+                    <div class="admin-form-grid" style="margin-bottom:12px;">
+                        <label>Brand
+                            <select @bind="BrandMapEditor.BrandCode">
+                                @foreach (var b in Data.Brands) { <option value="@b.BrandCode">@b.BrandCode · @b.BrandName</option> }
+                            </select>
+                        </label>
+                        <label>Attribute
+                            <select @bind="BrandMapEditor.AttributeType"><option value="Size">Size</option><option value="Colour">Colour</option></select>
+                        </label>
+                        <label>Brand Value<input @bind="BrandMapEditor.BrandValue" placeholder="e.g. 06 or BLK" /></label>
+                        <label>KAPSONS Standard<input @bind="BrandMapEditor.KapsonValue" placeholder="e.g. Small or Black" /></label>
+                    </div>
+                    <button type="button" class="admin-button primary" style="margin-bottom:12px;" @onclick="SaveBrandMapAsync">+ Save Mapping</button>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Brand</th><th>Type</th><th>Brand Value</th><th>KAPSONS Group</th><th>KAPSONS Value</th></tr></thead>
+                            <tbody>
+                                @foreach (var m in Data.BrandMaps)
+                                {
+                                    <tr><td><strong>@m.BrandCode</strong></td><td>@m.AttributeType</td><td>@m.BrandValue</td><td>@m.KapsonStandardGroup</td><td><strong>@m.KapsonValue</strong></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>@Data.Brands.Count</span><h2>Single Brand Master &amp; HSN / Seasons</h2></div></div>
+                    <div class="admin-table-wrap" style="margin-bottom:16px;">
+                        <table class="audit-table">
+                            <thead><tr><th>Code</th><th>Brand</th><th>Origin</th><th>Ownership</th><th>SKUs</th></tr></thead>
+                            <tbody>
+                                @foreach (var b in Data.Brands)
+                                {
+                                    <tr><td><strong>@b.BrandCode</strong></td><td>@b.BrandName</td><td>@b.CountryOfOrigin</td><td><span class="vispl-status-pill info">@b.OwnershipType</span></td><td><strong>@b.ItemCount</strong></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>HSN</th><th>Description</th><th>GST %</th></tr></thead>
+                            <tbody>
+                                @foreach (var h in Data.HsnCodes)
+                                {
+                                    <tr><td><strong>@h.Code</strong></td><td>@h.Description</td><td><strong>@h.GstRatePercent%</strong></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        }
+
+        @* ═══════════════════════════════════════════════════════════════════════════
+           TAB 5: ACCOUNTING MASTERS & LOCATIONS (F1)
+           ═══════════════════════════════════════════════════════════════════════════ *@
+        @if (ActiveTab == "masters-fin" && (CanViewAccountingMasters || CanViewLocations))
+        {
+            <section class="admin-panel" style="margin-bottom:16px;">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.Locations.Count</span><h2>Locations Master (Warehouses · Stores · Dark Stores)</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="@BuildExportUrl("locations", "xlsx")">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="@BuildExportUrl("locations", "csv")">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Code</th><th>Location Name</th><th>Type</th><th>Group</th><th>City · State</th><th>GSTIN</th><th>Cost Centre</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var loc in Data.Locations)
+                            {
+                                <tr>
+                                    <td><strong>@loc.LocationCode</strong></td>
+                                    <td>@loc.Name</td>
+                                    <td><span class="vispl-status-pill @(loc.LocationType == "Warehouse" ? "info" : loc.LocationType == "DarkStore" ? "warn" : "ok")">@loc.LocationType</span></td>
+                                    <td>@loc.LocationGroup</td>
+                                    <td>@loc.City, @loc.State (@loc.Pincode)</td>
+                                    <td>@loc.Gstin</td>
+                                    <td>@loc.CostCentreCode</td>
+                                    <td><span class="vispl-status-pill @(loc.IsActive ? "ok" : "err")">@(loc.IsActive ? "Active" : "Inactive")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            @if (CanViewAccountingMasters)
+            {
+                <section class="admin-panel">
+                    <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                        <div><span>@Data.Accounts.Count</span><h2>Chart of Accounts (VISPL FinSys)</h2></div>
+                        <div style="display:flex;gap:8px;">
+                            <a class="admin-button secondary" href="@BuildExportUrl("coa", "xlsx")">Excel (.xlsx)</a>
+                            <a class="admin-button secondary" href="@BuildExportUrl("coa", "csv")">CSV</a>
+                        </div>
+                    </div>
+                    <div class="admin-form-grid" style="margin-bottom:12px;">
+                        <label>Account Code<input @bind="AccountEditor.AccountCode" placeholder="e.g. 5210" /></label>
+                        <label>Account Name<input @bind="AccountEditor.AccountName" placeholder="e.g. Store Electricity & Utilities" /></label>
+                        <label>Type
+                            <select @bind="AccountEditor.AccountType">
+                                <option>Asset</option><option>Liability</option><option>Equity</option><option>Revenue</option><option>Expense</option>
+                            </select>
+                        </label>
+                        <label>Group<input @bind="AccountEditor.AccountGroup" placeholder="Operating Expenses" /></label>
+                        <label>Nature
+                            <select @bind="AccountEditor.Nature"><option value="Dr">Dr</option><option value="Cr">Cr</option></select>
+                        </label>
+                        <div style="display:flex;align-items:flex-end;">
+                            <button type="button" class="admin-button primary" @onclick="SaveAccountAsync">+ Save Account</button>
+                        </div>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Code</th><th>Account Name</th><th>Type</th><th>Group</th><th>Level</th><th>Nature</th><th>Currency</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in Data.Accounts)
+                                {
+                                    <tr>
+                                        <td><strong>@a.AccountCode</strong></td>
+                                        <td>@a.AccountName</td>
+                                        <td><span class="vispl-status-pill info">@a.AccountType</span></td>
+                                        <td>@a.AccountGroup</td>
+                                        <td>L@a.Level</td>
+                                        <td><strong>@a.Nature</strong></td>
+                                        <td>@a.Currency</td>
+                                        <td><span class="vispl-status-pill @(a.IsActive ? "ok" : "err")">@(a.IsActive ? "Active" : "Inactive")</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+        }
+    }
+}
+
+@code {
+    [Parameter] public string? Section { get; set; }
+
+    private AccountPortal UserPortal = AccountPortal.Erp;
+    private string ActorName = "Enterprise User";
+    private bool IsAuthorized;
+    private bool CanViewAccountingMasters;
+    private bool CanViewInventoryMasters;
+    private bool CanViewStock;
+    private bool CanViewLocations;
+    private string WorkspaceScopeLabel = "FinSys";
+
+    private string ActiveTab = "stock";
+    private bool IsLoading;
+    private string? Notice;
+    private string NoticeClass = "success";
+    private FinSysCoreDashboardDto? Data;
+
+    // Stock filters
+    private string StockViewMode = "summary";
+    private string StockStatusFilter = "all";
+    private string StockLocationFilter = string.Empty;
+    private string StockBrandFilter = string.Empty;
+    private bool OnlyAgeingOver45;
+
+    // Item filters & editor
+    private string ItemClassFilter = "all";
+    private string ItemBrandFilter = string.Empty;
+    private string ItemSearch = string.Empty;
+    private bool ShowItemEditor;
+    private FinSysItemDto ItemEditor = new();
+
+    // Import wizard
+    private bool ShowImportPanel;
+    private string ImportTemplateKey = "brand-items";
+    private IReadOnlyList<Dictionary<string, string>> ParsedImportRows = [];
+    private ExcelImportPreviewResult? ImportPreview;
+    private bool IsCommittingImport;
+
+    // Forms
+    private PostStockReceiptRequest ReceiptReq = new();
+    private PostStockTransferRequest TransferReq = new();
+    private FinSysBrandMapDto BrandMapEditor = new() { BrandCode = "TH-US", AttributeType = "Size" };
+    private FinSysAccountDto AccountEditor = new() { AccountType = "Expense", Nature = "Dr", AccountGroup = "Operating Expenses" };
+
+    private List<FinSysStockSummaryRowDto> FilteredSummary => (Data?.StockSummary ?? [])
+        .Where(r => StockStatusFilter == "all" || string.Equals(r.StockStatus, StockStatusFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(r => string.IsNullOrWhiteSpace(StockLocationFilter) || string.Equals(r.LocationCode, StockLocationFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(r => string.IsNullOrWhiteSpace(StockBrandFilter) || string.Equals(r.BrandCode, StockBrandFilter, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    private List<FinSysStockLotDto> FilteredLots => (Data?.StockLots ?? [])
+        .Where(l => !OnlyAgeingOver45 || (l.OnHandQty > 0 && l.AgeingDays > 45))
+        .Where(l => string.IsNullOrWhiteSpace(StockLocationFilter) || string.Equals(l.LocationCode, StockLocationFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(l => string.IsNullOrWhiteSpace(StockBrandFilter) || string.Equals(l.BrandCode, StockBrandFilter, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    private List<FinSysItemDto> FilteredItems => (Data?.Items ?? [])
+        .Where(i => ItemClassFilter switch
+        {
+            "Core" => i.Classification == "Core",
+            "Fashion" => i.Classification == "Fashion",
+            "low" => i.TotalOnHandQty <= i.ReorderLevel,
+            _ => true
+        })
+        .Where(i => string.IsNullOrWhiteSpace(ItemBrandFilter) || string.Equals(i.BrandCode, ItemBrandFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(i => string.IsNullOrWhiteSpace(ItemSearch) ||
+            i.SkuCode.Contains(ItemSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            i.StyleCode.Contains(ItemSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            i.ItemName.Contains(ItemSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            i.EanBarcode.Contains(ItemSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            i.HsnCode.Contains(ItemSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        ActorName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "Enterprise User";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+
+        // RBAC-scoped FinSys permissions per locked Phase 1 design
+        CanViewAccountingMasters = UserPortal is AccountPortal.Platform or AccountPortal.Finance;
+        CanViewInventoryMasters = UserPortal is AccountPortal.Platform or AccountPortal.Finance or AccountPortal.Erp;
+        CanViewStock = UserPortal is AccountPortal.Platform or AccountPortal.Finance or AccountPortal.Erp or AccountPortal.SupplyChain;
+        CanViewLocations = CanViewStock;
+        IsAuthorized = CanViewStock || CanViewInventoryMasters || CanViewAccountingMasters;
+
+        WorkspaceScopeLabel = UserPortal switch
+        {
+            AccountPortal.Platform => "Full FinSys (F1–F3)",
+            AccountPortal.Finance => "Finance & Accounts (F1–F3)",
+            AccountPortal.Erp => "Merchandising & Inventory (F2–F3)",
+            AccountPortal.SupplyChain => "Warehouse & FIFO Stock (F3)",
+            _ => "Restricted"
+        };
+
+        if (!string.IsNullOrWhiteSpace(Section))
+        {
+            ActiveTab = Section.Trim().ToLowerInvariant();
+        }
+        else if (UserPortal == AccountPortal.Erp)
+        {
+            ActiveTab = "items";
+        }
+
+        if (IsAuthorized)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            IsLoading = true;
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var mgr = scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>();
+            Data = await mgr.GetDashboardAsync("kapson");
+
+            if (string.IsNullOrWhiteSpace(ReceiptReq.SkuCode) && Data.Items.Count > 0)
+            {
+                ReceiptReq.SkuCode = Data.Items[0].SkuCode;
+                TransferReq.SkuCode = Data.Items[0].SkuCode;
+            }
+        }
+        catch (Exception ex)
+        {
+            NoticeClass = "error";
+            Notice = ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void FilterAgeingOver45()
+    {
+        StockViewMode = "lots";
+        OnlyAgeingOver45 = true;
+    }
+
+    private string BuildExportUrl(string reportKey, string format)
+    {
+        var qs = $"?format={format}";
+        if (!string.IsNullOrWhiteSpace(StockLocationFilter)) qs += $"&location={Uri.EscapeDataString(StockLocationFilter)}";
+        var brand = ActiveTab == "items" ? ItemBrandFilter : StockBrandFilter;
+        if (!string.IsNullOrWhiteSpace(brand)) qs += $"&brand={Uri.EscapeDataString(brand)}";
+        return $"/api/erp/finsys/export/{reportKey}{qs}";
+    }
+
+    private void StartNewItem()
+    {
+        ItemEditor = new FinSysItemDto
+        {
+            BrandCode = Data?.Brands.FirstOrDefault()?.BrandCode ?? "TH-US",
+            SeasonCode = Data?.Seasons.FirstOrDefault()?.SeasonCode ?? "AW26",
+            HsnCode = Data?.HsnCodes.FirstOrDefault()?.Code ?? "6205",
+            Classification = "Fashion",
+            Grade = "A",
+            IsActive = true
+        };
+        ShowItemEditor = true;
+    }
+
+    private void EditItem(FinSysItemDto item)
+    {
+        ItemEditor = new FinSysItemDto
+        {
+            Id = item.Id, ProductNumber = item.ProductNumber, StyleCode = item.StyleCode, SkuCode = item.SkuCode,
+            ItemName = item.ItemName, ItemKind = item.ItemKind, BrandCode = item.BrandCode, SubBrand = item.SubBrand,
+            Category = item.Category, SubCategory = item.SubCategory, ItemGroupCode = item.ItemGroupCode,
+            Classification = item.Classification, Grade = item.Grade, SeasonCode = item.SeasonCode,
+            Gender = item.Gender, Fabric = item.Fabric, Fit = item.Fit, Colour = item.Colour,
+            SizeGroup = item.SizeGroup, Size = item.Size, EanBarcode = item.EanBarcode, BaseUom = item.BaseUom,
+            Moq = item.Moq, HsnCode = item.HsnCode, GstRatePercent = item.GstRatePercent,
+            BasicRate = item.BasicRate, Mrp = item.Mrp, SellingPrice = item.SellingPrice, StandardCost = item.StandardCost,
+            ValuationMethod = item.ValuationMethod, ReorderLevel = item.ReorderLevel,
+            MinStock = item.MinStock, MaxStock = item.MaxStock, IsActive = item.IsActive
+        };
+        ShowItemEditor = true;
+    }
+
+    private async Task SaveItemAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var saved = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().SaveItemAsync(ItemEditor, "kapson");
+            ShowItemEditor = false;
+            NoticeClass = "success";
+            Notice = $"Item '{saved.SkuCode}' (Product #{saved.ProductNumber}, Style {saved.StyleCode}) saved to FinSys Item Master.";
+            await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+    }
+
+    private async Task PostReceiptAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().PostStockReceiptAsync(ReceiptReq, ActorName, "kapson");
+            NoticeClass = ok ? "success" : "error";
+            Notice = msg;
+            if (ok) await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+    }
+
+    private async Task PostTransferAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().PostStockTransferAsync(TransferReq, ActorName, "kapson");
+            NoticeClass = ok ? "success" : "error";
+            Notice = msg;
+            if (ok) await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+    }
+
+    private async Task SaveBrandMapAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().SaveBrandMapAsync(BrandMapEditor, "kapson");
+            NoticeClass = "success";
+            Notice = $"Mapped {BrandMapEditor.BrandCode} {BrandMapEditor.AttributeType} '{BrandMapEditor.BrandValue}' → '{BrandMapEditor.KapsonValue}'.";
+            BrandMapEditor = new FinSysBrandMapDto { BrandCode = BrandMapEditor.BrandCode, AttributeType = BrandMapEditor.AttributeType };
+            await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+    }
+
+    private async Task SaveAccountAsync()
+    {
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var saved = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().SaveAccountAsync(AccountEditor, "kapson");
+            NoticeClass = "success";
+            Notice = $"Account {saved.AccountCode} · {saved.AccountName} saved to Chart of Accounts.";
+            AccountEditor = new FinSysAccountDto { AccountType = "Expense", Nature = "Dr", AccountGroup = "Operating Expenses" };
+            await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+    }
+
+    private async Task OnImportFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            await using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            ms.Position = 0;
+
+            ParsedImportRows = ExcelService.ParseTabularFile(ms, file.Name);
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            ImportPreview = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>()
+                .PreviewImportAsync(ImportTemplateKey, ParsedImportRows, "kapson");
+        }
+        catch (Exception ex)
+        {
+            NoticeClass = "error";
+            Notice = $"Could not read file: {ex.Message}";
+        }
+    }
+
+    private async Task CommitImportAsync()
+    {
+        if (ParsedImportRows.Count == 0) return;
+        try
+        {
+            IsCommittingImport = true;
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var res = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>()
+                .CommitImportAsync(ImportTemplateKey, ParsedImportRows, ActorName, "kapson");
+            NoticeClass = res.Succeeded ? "success" : "error";
+            Notice = res.Message;
+            ClearImport();
+            await RefreshAsync();
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+        finally { IsCommittingImport = false; }
+    }
+
+    private void ClearImport()
+    {
+        ImportPreview = null;
+        ParsedImportRows = [];
+    }
+}
