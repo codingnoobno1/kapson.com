@@ -13,82 +13,82 @@
 @page "/kapmanage/compliance"
 @page "/kapmanage/hr"
 @page "/kapmanage/ess"
+@layout ManagementLayout
+@implements IDisposable
 @attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
-@inject IEnterprisePortalManager PortalManager
-@inject IFinSysJournalManager FinSysManager
-@inject IStorefrontManager StorefrontManager
+@inject IServiceScopeFactory ScopeFactory
 @inject IHrmsIntegrationClient HrmsClient
 @inject IOptions<PortalRoutingOptions> Routing
 
 <PageTitle>@Title | Kapson Enterprise ERP</PageTitle>
 
-<div class="admin-app">
-    <VisplShellChrome ShellMode="portal"
-                      ActiveKey="@PortalCode.ToLowerInvariant()"
-                      ActiveTabTitle="@Title"
-                      ActivePortal="@RequiredPortal"
-                      Breadcrumb="@($"KAPSON ERP › {PortalCode} › {Title.ToUpperInvariant()}")" />
-
-    <main class="admin-page">
-        @if (!IsAuthorizedForRoute)
-        {
-            <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
-                <div class="vispl-navy-card-head">
-                    <h2>Strict RBAC Isolation</h2>
-                    <span>Access Denied</span>
+@if (!IsAuthorizedForRoute)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head">
+            <h2>Strict RBAC Isolation</h2>
+            <span>Access Denied</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for @Title</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Your account belongs to the <strong>@UserPortal</strong> portal and cannot enter this workspace.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">@PortalCode[..Math.Min(2, PortalCode.Length)]</div>
+            <div>
+                <span class="admin-kicker">@Kicker</span>
+                <h1>@Title</h1>
+                <p>@Description</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
+                    <span class="vispl-meta-pill">Store Scope: @(AllowedStoreCodes == "*" ? "All Stores" : AllowedStoreCodes)</span>
+                    <span class="vispl-meta-pill green">● Live SQL Workspace</span>
+                    <span class="vispl-meta-pill">@Permissions.Count RBAC Grants</span>
                 </div>
-                <div class="vispl-navy-card-body">
-                    <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for @Title</h2>
-                    <p style="margin:0 0 18px;color:#5b6b86;">Your account belongs to the <strong>@UserPortal</strong> portal and cannot enter this workspace.</p>
-                    <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
-                </div>
-            </section>
-        }
-        else if (Snapshot is not null)
-        {
-            <div class="admin-page-heading">
-                <div class="vispl-banner-head">
-                    <div class="vispl-banner-icon" aria-hidden="true">@PortalCode[..Math.Min(2, PortalCode.Length)]</div>
-                    <div>
-                        <span class="admin-kicker">@Kicker</span>
-                        <h1>@Title</h1>
-                        <p>@Description</p>
-                        <div class="vispl-banner-pills">
-                            <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
-                            <span class="vispl-meta-pill">Store Scope: @(AllowedStoreCodes == "*" ? "All Stores" : AllowedStoreCodes)</span>
-                            <span class="vispl-meta-pill green">● Live SQL Workspace</span>
-                            <span class="vispl-meta-pill">@Permissions.Count RBAC Grants</span>
-                        </div>
-                    </div>
-                </div>
-                @if (RequiredPortal == AccountPortal.Hr)
-                {
-                    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
-                        <button class="admin-button secondary" type="button" disabled="@IsSyncingMasters" @onclick="SyncOrgMastersToHrmsAsync">
-                            @(IsSyncingMasters ? "Syncing Masters…" : "Sync Stores, Company & Cost Centres → HRMS ↻")
-                        </button>
-                        <a class="admin-button gold" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
-                    </div>
-                }
-                else if (RequiredPortal == AccountPortal.Finance)
-                {
-                    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
-                        <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchErpOutboxAsync">
-                            @(IsDispatchingAccounting ? "Processing…" : "Process ERP Outbox → FinSys ↻")
-                        </button>
-                        <button class="admin-button gold" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
-                            @(IsDispatchingAccounting ? "Dispatching…" : "Dispatch Pending HRMS Outbox → FinSys ↻")
-                        </button>
-                    </div>
-                }
             </div>
+        </div>
+        @if (RequiredPortal == AccountPortal.Hr)
+        {
+            <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
+                <button class="admin-button secondary" type="button" disabled="@IsSyncingMasters" @onclick="SyncOrgMastersToHrmsAsync">
+                    @(IsSyncingMasters ? "Syncing Masters…" : "Sync Stores, Company & Cost Centres → HRMS ↻")
+                </button>
+                <a class="admin-button gold" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
+            </div>
+        }
+        else if (RequiredPortal == AccountPortal.Finance)
+        {
+            <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
+                <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchErpOutboxAsync">
+                    @(IsDispatchingAccounting ? "Processing…" : "Process ERP Outbox → FinSys ↻")
+                </button>
+                <button class="admin-button gold" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
+                    @(IsDispatchingAccounting ? "Dispatching…" : "Dispatch Pending HRMS Outbox → FinSys ↻")
+                </button>
+            </div>
+        }
+    </div>
 
-            @if (!string.IsNullOrWhiteSpace(ActionNotice))
-            {
-                <div class="admin-alert @ActionNoticeClass">@ActionNotice</div>
-            }
+    @if (IsLoadingPortal)
+    {
+        <div class="vispl-loading-bar" aria-label="Loading workspace"><span></span></div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ActionNotice))
+    {
+        <div class="admin-alert @ActionNoticeClass">@ActionNotice</div>
+    }
+
+    @if (Snapshot is not null)
+    {
 
             @* ── 1. DIRECTOR EXECUTIVE & DIGITAL ANALYTICS ─────────────────────── *@
             @if (RequiredPortal == AccountPortal.Director)
@@ -1145,9 +1145,8 @@
                     }
                 </div>
             </section>
-        }
-    </main>
-</div>
+    }
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "notice")] public string? NoticeQuery { get; set; }
@@ -1158,6 +1157,10 @@
     private AccountPortal RequiredPortal;
     private bool IsPlatformAdmin;
     private bool IsAuthorizedForRoute;
+    private bool IsLoadingPortal;
+    private string? _loadedPath;
+    private CancellationTokenSource? _loadCts;
+    private bool _authLoaded;
     private string DisplayName = string.Empty;
     private string AllowedBrandCodes = "*";
     private string AllowedStoreCodes = "*";
@@ -1215,48 +1218,136 @@
     private CatalogProductDto? PosDualMrpPrompt;
     private List<PosLine> PosCart = [];
 
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var path = new Uri(e.Location).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+        if (path.StartsWith("/kapmanage/", StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("/kapmanage/admin/", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(_loadedPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = InvokeAsync(() => LoadPortalForPathAsync(path));
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
-        ActionNotice = string.Equals(NoticeQuery, "routed_home", StringComparison.OrdinalIgnoreCase)
-            ? "You were routed directly to your authorized workspace based on your role permissions."
-            : null;
-        ActionNoticeClass = ActionNotice is not null ? "warning" : "success";
-        var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "User";
-        AllowedBrandCodes = user.FindFirst("allowed_brands")?.Value ?? "*";
-        AllowedStoreCodes = user.FindFirst("allowed_stores")?.Value ?? "*";
-        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
-        IsPlatformAdmin = UserPortal == AccountPortal.Platform;
-        Permissions = user.FindAll("permission").Select(c => c.Value).OrderBy(x => x).ToList();
+        if (!_authLoaded)
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "User";
+            AllowedBrandCodes = user.FindFirst("allowed_brands")?.Value ?? "*";
+            AllowedStoreCodes = user.FindFirst("allowed_stores")?.Value ?? "*";
+            Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+            IsPlatformAdmin = UserPortal == AccountPortal.Platform;
+            Permissions = user.FindAll("permission").Select(c => c.Value).OrderBy(x => x).ToList();
+            _authLoaded = true;
+        }
+
+        if (string.Equals(NoticeQuery, "routed_home", StringComparison.OrdinalIgnoreCase))
+        {
+            ActionNotice = "You were routed directly to your authorized workspace based on your role permissions.";
+            ActionNoticeClass = "warning";
+        }
 
         var path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+        if (!string.Equals(_loadedPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            await LoadPortalForPathAsync(path);
+        }
+    }
+
+    private async Task LoadPortalForPathAsync(string path)
+    {
+        _loadedPath = path;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        var ct = _loadCts.Token;
+
+        if (!string.Equals(NoticeQuery, "routed_home", StringComparison.OrdinalIgnoreCase))
+        {
+            ActionNotice = null;
+        }
+
+        PosDualMrpPrompt = null;
         (RequiredPortal, PortalCode, Kicker, Title, Description) = ResolveMeta(path);
         IsAuthorizedForRoute = IsPlatformAdmin || UserPortal == RequiredPortal;
 
-        if (IsAuthorizedForRoute)
+        if (!IsAuthorizedForRoute)
         {
-            await RefreshSnapshotAsync();
+            IsLoadingPortal = false;
+            StateHasChanged();
+            return;
+        }
+
+        IsLoadingPortal = true;
+        StateHasChanged();
+
+        try
+        {
+            await RefreshSnapshotAsync(ct);
+            if (ct.IsCancellationRequested) return;
+
             if (RequiredPortal == AccountPortal.Pos && PosCatalog.Count == 0)
             {
-                PosCatalog = await StorefrontManager.GetCatalogAsync();
+                await using var scope = ScopeFactory.CreateAsyncScope();
+                var storefront = scope.ServiceProvider.GetRequiredService<IStorefrontManager>();
+                PosCatalog = await storefront.GetCatalogAsync(ct: ct);
                 PosSelectedSku = PosCatalog.FirstOrDefault()?.SkuCode ?? string.Empty;
             }
-            if (RequiredPortal == AccountPortal.Hr)
+            else if (RequiredPortal == AccountPortal.Finance)
             {
-                HrmsSummary = await HrmsClient.GetExecutiveSummaryAsync("kapson");
-                SyncedLocations = await HrmsClient.GetSyncedLocationsAsync("kapson");
+                await using var scope = ScopeFactory.CreateAsyncScope();
+                var finSys = scope.ServiceProvider.GetRequiredService<IFinSysJournalManager>();
+                FinSysRecon = await finSys.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27", ct: ct);
             }
-            if (RequiredPortal == AccountPortal.Finance)
+            else if (RequiredPortal == AccountPortal.Hr)
             {
-                FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+                // Render the HR workspace immediately; fetch external HRMS telemetry without blocking portal switch.
+                _ = LoadHrmsTelemetryAsync(ct);
             }
         }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                IsLoadingPortal = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task LoadHrmsTelemetryAsync(CancellationToken ct)
+    {
+        try
+        {
+            var summaryTask = HrmsClient.GetExecutiveSummaryAsync("kapson", ct);
+            var locationsTask = HrmsClient.GetSyncedLocationsAsync("kapson", ct);
+            await Task.WhenAll(summaryTask, locationsTask);
+            if (ct.IsCancellationRequested) return;
+
+            HrmsSummary = summaryTask.Result;
+            SyncedLocations = locationsTask.Result;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
     }
 
     private async Task ChangeFinSysSourceAsync(string? source)
     {
         FinSysSourceFilter = source;
-        FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var finSys = scope.ServiceProvider.GetRequiredService<IFinSysJournalManager>();
+        FinSysRecon = await finSys.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
     }
 
     private async Task DispatchErpOutboxAsync()
@@ -1264,9 +1355,12 @@
         try
         {
             IsDispatchingAccounting = true;
-            var res = await PortalManager.DispatchErpOutboxToFinSysAsync();
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var portalMgr = scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>();
+            var finSys = scope.ServiceProvider.GetRequiredService<IFinSysJournalManager>();
+            var res = await portalMgr.DispatchErpOutboxToFinSysAsync();
             await RefreshSnapshotAsync();
-            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+            FinSysRecon = await finSys.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
             Notify(res.Message, res.Failed == 0 ? "success" : "error");
         }
         finally
@@ -1282,7 +1376,9 @@
             IsDispatchingAccounting = true;
             var res = await HrmsClient.DispatchAccountingOutboxAsync("kapson");
             await RefreshSnapshotAsync();
-            FinSysRecon = await FinSysManager.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var finSys = scope.ServiceProvider.GetRequiredService<IFinSysJournalManager>();
+            FinSysRecon = await finSys.GetReconciliationSummaryAsync("kapson", sourceSystem: FinSysSourceFilter, financialYear: "FY2026-27");
             Notify(res.Message ?? "Dispatched pending HRMS accounting batches.", res.Succeeded ? "success" : "error");
         }
         finally
@@ -1296,7 +1392,13 @@
         try
         {
             IsSyncingMasters = true;
-            var stores = await StorefrontManager.GetStoresAsync(activeOnly: false);
+            IReadOnlyList<StoreLocationDto> stores;
+            await using (var scope = ScopeFactory.CreateAsyncScope())
+            {
+                var storefront = scope.ServiceProvider.GetRequiredService<IStorefrontManager>();
+                stores = await storefront.GetStoresAsync(activeOnly: false);
+            }
+
             var companies = new List<OrgMasterSyncItemDto>
             {
                 new("KAPSON-RETAIL", "Kapsons Retail Pvt. Ltd.", null, "Primary retail operating entity governed by Kapson ERP.", true, 10)
@@ -1341,71 +1443,106 @@
         }
     }
 
-    private async Task RefreshSnapshotAsync()
+    private async Task RefreshSnapshotAsync(CancellationToken ct = default)
     {
         var brandScope = RequiredPortal == AccountPortal.Vendor && !IsPlatformAdmin ? AllowedBrandCodes : null;
-        Snapshot = await PortalManager.GetWorkspaceSnapshotAsync(brandScope);
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var portalMgr = scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>();
+        Snapshot = await portalMgr.GetWorkspaceSnapshotAsync(brandScope, ct);
     }
 
     private async Task AdvanceProjectAsync(long id)
     {
-        await PortalManager.AdvanceStoreProjectStageAsync(id);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().AdvanceStoreProjectStageAsync(id);
+        }
         await RefreshSnapshotAsync();
         Notify("Project stage advanced with photos, AI score & checkpoints carried forward.");
     }
 
     private async Task PostGrnAsync(long id)
     {
-        await PortalManager.ApproveProcurementGrnAsync(id);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().ApproveProcurementGrnAsync(id);
+        }
         await RefreshSnapshotAsync();
         Notify("GRN posted, FIFO lot activated, FinSys Purchase Bill with Auto 0.1% TCS created & Outbox queued.");
     }
 
     private async Task ExecuteReplenishmentAsync(long id)
     {
-        await PortalManager.ExecuteReplenishmentActionAsync(id);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().ExecuteReplenishmentActionAsync(id);
+        }
         await RefreshSnapshotAsync();
         Notify("Replenishment / IST decision executed under KAPSONS control.");
     }
 
     private async Task PostVoucherAsync()
     {
-        await PortalManager.PostFinanceVoucherAsync(FinVoucherType, FinAccountHead, FinCounterparty, FinBaseAmount, FinApplyTcs);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .PostFinanceVoucherAsync(FinVoucherType, FinAccountHead, FinCounterparty, FinBaseAmount, FinApplyTcs);
+        }
         await RefreshSnapshotAsync();
         Notify($"Voucher posted to KapsonErpDb (FinSys) {(FinApplyTcs ? "with 0.1% Auto TCS" : "")}.");
     }
 
     private async Task GenerateOwnBrandBatchAsync()
     {
-        var (sku, ean) = await PortalManager.GenerateOwnBrandProductionBatchAsync(ProdBrand, ProdCategory, ProdMaker, ProdQty, ProdBill);
+        (string sku, string ean) result;
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            result = await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .GenerateOwnBrandProductionBatchAsync(ProdBrand, ProdCategory, ProdMaker, ProdQty, ProdBill);
+        }
         await RefreshSnapshotAsync();
-        Notify($"Auto-generated SKU series {sku} & EAN prefix {ean}*** (Direct manufacturer bill, no PO).");
+        Notify($"Auto-generated SKU series {result.sku} & EAN prefix {result.ean}*** (Direct manufacturer bill, no PO).");
     }
 
     private async Task AddPspdAsync()
     {
-        await PortalManager.SavePspdAllocationAsync("STR-CHD-02", VmStoreName, VmBrandName.ToLowerInvariant(), VmBrandName, "Apparel", VmSqFt, VmDailyProfit);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .SavePspdAllocationAsync("STR-CHD-02", VmStoreName, VmBrandName.ToLowerInvariant(), VmBrandName, "Apparel", VmSqFt, VmDailyProfit);
+        }
         await RefreshSnapshotAsync();
         Notify($"PSPD calculated & saved (₹{(VmSqFt > 0 ? Math.Round(VmDailyProfit / VmSqFt, 2) : 0):N2} / sq ft / day).");
     }
 
     private async Task SetMannequinAsync(long id, string status)
     {
-        await PortalManager.UpdateMannequinStatusAsync(id, status);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().UpdateMannequinStatusAsync(id, status);
+        }
         await RefreshSnapshotAsync();
         Notify($"Mannequin display submission updated to '{status}'.");
     }
 
     private async Task CreateCampaignAsync()
     {
-        var (ok, msg) = await PortalManager.CreateCampaignAsync(MktName, MktClass, MktDiscount, MktPromo, "Omnichannel (Web + POS)");
-        if (ok) await RefreshSnapshotAsync();
-        Notify(msg, ok ? "success" : "error");
+        (bool ok, string msg) res;
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            res = await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .CreateCampaignAsync(MktName, MktClass, MktDiscount, MktPromo, "Omnichannel (Web + POS)");
+        }
+        if (res.ok) await RefreshSnapshotAsync();
+        Notify(res.msg, res.ok ? "success" : "error");
     }
 
     private async Task ToggleAssetAsync(long id, string next)
     {
-        await PortalManager.ToggleAssetMaintenanceAsync(id, next);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().ToggleAssetMaintenanceAsync(id, next);
+        }
         await RefreshSnapshotAsync();
         Notify($"Asset maintenance status updated to '{next}'.");
     }
@@ -1413,7 +1550,12 @@
     private async Task SubmitRoutedTicketAsync()
     {
         if (string.IsNullOrWhiteSpace(SecSummary)) return;
-        var dept = await PortalManager.RouteDepartmentRequestAsync(SecStore, SecSummary, SecPriority);
+        string dept;
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            dept = await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .RouteDepartmentRequestAsync(SecStore, SecSummary, SecPriority);
+        }
         SecSummary = string.Empty;
         await RefreshSnapshotAsync();
         Notify($"Agent router automatically classified & routed request to '{dept}'.");
@@ -1421,14 +1563,20 @@
 
     private async Task UpdateFilingAsync(long id, string status)
     {
-        await PortalManager.UpdateFilingStatusAsync(id, status);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().UpdateFilingStatusAsync(id, status);
+        }
         await RefreshSnapshotAsync();
         Notify($"Statutory filing marked '{status}'.");
     }
 
     private async Task UpdateQcAsync(long id, string decision)
     {
-        await PortalManager.UpdateQualityDecisionAsync(id, decision);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>().UpdateQualityDecisionAsync(id, decision);
+        }
         await RefreshSnapshotAsync();
         Notify($"Quality inspection decision saved: '{decision}'.");
     }
@@ -1450,7 +1598,12 @@
         if (PosCart.Count == 0) return;
         var total = PosCart.Sum(x => x.Price);
         var count = PosCart.Count;
-        var billNo = await PortalManager.RecordPosBillSettlementAsync(AllowedStoreCodes, PosMode, total, count, DisplayName);
+        string billNo;
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            billNo = await scope.ServiceProvider.GetRequiredService<IEnterprisePortalManager>()
+                .RecordPosBillSettlementAsync(AllowedStoreCodes, PosMode, total, count, DisplayName);
+        }
         PosCart.Clear();
         await RefreshSnapshotAsync();
         Notify($"POS {PosMode} bill {billNo} issued for ₹{total:N0} (FIFO stock updated & balanced FinSys journal posted).");
@@ -1460,6 +1613,13 @@
     {
         ActionNotice = message;
         ActionNoticeClass = css;
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
     }
 
     private static (AccountPortal, string, string, string, string) ResolveMeta(string path) => path switch

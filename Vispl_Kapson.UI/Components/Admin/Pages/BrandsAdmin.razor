@@ -1,104 +1,100 @@
 @page "/kapmanage/admin/brands"
 @page "/admin/brands"
+@layout ManagementLayout
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
-@inject IStorefrontManager StorefrontService
+@inject IServiceScopeFactory ScopeFactory
 
 <PageTitle>Dynamic Brand Storefronts | Kapson Enterprise ERP</PageTitle>
 
-<div class="admin-app">
-    <AdminNav ActivePage="brands" />
-    <main class="admin-page">
-        <div class="admin-page-heading">
-            <div class="vispl-banner-head">
-                <div class="vispl-banner-icon" aria-hidden="true">BR</div>
-                <div>
-                    <span class="admin-kicker">STOREFRONT CMS · ZONE A (KAPSONSTOREDB)</span>
-                    <h1>Dynamic Brand Storefronts</h1>
-                    <p>Add or customize dynamic brand storefronts (KapKids, Kap Men, Tommy Hilfiger, Puma, or new labels) with dedicated themes, hero banners, and custom brand domains — published live to <code>/b/{slug}</code>.</p>
-                    <div class="vispl-banner-pills">
-                        <span class="vispl-meta-pill navy">Zone A · StorefrontDb</span>
-                        <span class="vispl-meta-pill green">● @Brands.Count(b => b.IsPublished) Live Boutiques</span>
-                    </div>
-                </div>
+<div class="admin-page-heading">
+    <div class="vispl-banner-head">
+        <div class="vispl-banner-icon" aria-hidden="true">BR</div>
+        <div>
+            <span class="admin-kicker">STOREFRONT CMS · ZONE A (KAPSONSTOREDB)</span>
+            <h1>Dynamic Brand Storefronts</h1>
+            <p>Add or customize dynamic brand storefronts (KapKids, Kap Men, Tommy Hilfiger, Puma, or new labels) with dedicated themes, hero banners, and custom brand domains — published live to <code>/b/{slug}</code>.</p>
+            <div class="vispl-banner-pills">
+                <span class="vispl-meta-pill navy">Zone A · StorefrontDb</span>
+                <span class="vispl-meta-pill green">● @Brands.Count(b => b.IsPublished) Live Boutiques</span>
             </div>
-            <button class="admin-button gold" type="button" @onclick="NewBrand">+ Add Dynamic Brand</button>
         </div>
+    </div>
+    <button class="admin-button gold" type="button" @onclick="NewBrand">+ Add Dynamic Brand</button>
+</div>
 
-        @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
+@if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
 
-        <div class="infra-kpi-grid">
-            <div class="infra-kpi"><small>Configured Brands</small><strong>@Brands.Count</strong><em class="ok">Multi-Brand Boutique CMS</em></div>
-            <div class="infra-kpi"><small>Published Live</small><strong>@Brands.Count(b => b.IsPublished)</strong><em class="ok">Visible on kapson.com</em></div>
-            <div class="infra-kpi"><small>Own-Brand Labels</small><strong>@Brands.Count(b => b.OwnershipType == "OwnBrand")</strong><em class="ok">Private Label Portfolio</em></div>
-            <div class="infra-kpi"><small>Partner / Third-Party</small><strong>@Brands.Count(b => b.OwnershipType == "ThirdParty")</strong><em class="ok">Direct-Buy Brand Houses</em></div>
+<div class="infra-kpi-grid">
+    <div class="infra-kpi"><small>Configured Brands</small><strong>@Brands.Count</strong><em class="ok">Multi-Brand Boutique CMS</em></div>
+    <div class="infra-kpi"><small>Published Live</small><strong>@Brands.Count(b => b.IsPublished)</strong><em class="ok">Visible on kapson.com</em></div>
+    <div class="infra-kpi"><small>Own-Brand Labels</small><strong>@Brands.Count(b => b.OwnershipType == "OwnBrand")</strong><em class="ok">Private Label Portfolio</em></div>
+    <div class="infra-kpi"><small>Partner / Third-Party</small><strong>@Brands.Count(b => b.OwnershipType == "ThirdParty")</strong><em class="ok">Direct-Buy Brand Houses</em></div>
+</div>
+
+<div class="admin-tenant-layout">
+    <section class="admin-panel">
+        <div class="admin-section-title"><div><span>@Brands.Count</span><h2>Configured Brands</h2></div></div>
+        <div class="admin-tenant-list">
+            @foreach (var b in Brands)
+            {
+                <button type="button" class="admin-tenant-item @(Editor.Id == b.Id && Editor.Slug == b.Slug ? "active" : null)" @onclick="() => SelectBrand(b)">
+                    <span class="admin-tenant-avatar" style="background:@b.AccentColor;color:@b.PrimaryColor;">@b.BrandInitial</span>
+                    <span>
+                        <strong>@b.BrandName</strong>
+                        <small>/b/@b.Slug · @b.OwnershipType · @b.CountryOfOrigin</small>
+                    </span>
+                    <em class="@(b.IsPublished ? "active" : null)">@(b.IsPublished ? "Live" : "Draft")</em>
+                </button>
+            }
         </div>
+    </section>
 
-        <div class="admin-tenant-layout">
-            <section class="admin-panel">
-                <div class="admin-section-title"><div><span>@Brands.Count</span><h2>Configured Brands</h2></div></div>
-                <div class="admin-tenant-list">
-                    @foreach (var b in Brands)
-                    {
-                        <button type="button" class="admin-tenant-item @(Editor.Id == b.Id && Editor.Slug == b.Slug ? "active" : null)" @onclick="() => SelectBrand(b)">
-                            <span class="admin-tenant-avatar" style="background:@b.AccentColor;color:@b.PrimaryColor;">@b.BrandInitial</span>
-                            <span>
-                                <strong>@b.BrandName</strong>
-                                <small>/b/@b.Slug · @b.OwnershipType · @b.CountryOfOrigin</small>
-                            </span>
-                            <em class="@(b.IsPublished ? "active" : null)">@(b.IsPublished ? "Live" : "Draft")</em>
-                        </button>
-                    }
-                </div>
-            </section>
-
-            <section class="admin-panel vispl-navy-card">
-                <div class="vispl-navy-card-head">
-                    <h2>@(Editor.Id == 0 ? "Create Dynamic Brand" : $"Edit {Editor.BrandName}")</h2>
-                    @if (!string.IsNullOrWhiteSpace(Editor.Slug))
-                    {
-                        <a href="@(Editor.IsDefaultFlagship ? "/" : $"/b/{Editor.Slug}")" target="_blank" style="color:#f5c531;font-weight:750;font-size:.74rem;text-decoration:none;">Preview Live ↗</a>
-                    }
-                    else
-                    {
-                        <span>Storefront CMS</span>
-                    }
-                </div>
-                <div class="vispl-navy-card-body">
-                    <EditForm Model="Editor" OnValidSubmit="SaveAsync">
-                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
-                        <div class="admin-form-grid">
-                            <label>Brand Name<InputText @bind-Value="Editor.BrandName" placeholder="e.g. US Polo Assn" /></label>
-                            <label>URL Slug (/b/slug)<InputText @bind-Value="Editor.Slug" placeholder="us-polo" /></label>
-                            <label>Subtitle<InputText @bind-Value="Editor.PortalSubtitle" /></label>
-                            <label>Mark / Initials<InputText @bind-Value="Editor.BrandInitial" /></label>
-                            <label>Ownership Type
-                                <InputSelect @bind-Value="Editor.OwnershipType">
-                                    <option value="ThirdParty">Third-Party Brand (Direct Buy)</option>
-                                    <option value="OwnBrand">Own Brand (Private Label)</option>
-                                    <option value="Flagship">Multi-Brand Flagship</option>
-                                </InputSelect>
-                            </label>
-                            <label>Country of Origin<InputText @bind-Value="Editor.CountryOfOrigin" /></label>
-                            <label>Custom Brand Domain (optional)<InputText @bind-Value="Editor.CustomDomain" placeholder="kapkids.kapson.com" /></label>
-                            <label>Sort Order<InputNumber @bind-Value="Editor.SortOrder" /></label>
-                            <label>Primary Colour<InputText type="color" @bind-Value="Editor.PrimaryColor" /></label>
-                            <label>Accent Colour<InputText type="color" @bind-Value="Editor.AccentColor" /></label>
-                            <label>Surface Colour<InputText type="color" @bind-Value="Editor.SurfaceColor" /></label>
-                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.IsPublished" /><span>Published on kapson.com</span></label>
-                            <label class="span-two">Hero Eyebrow<InputText @bind-Value="Editor.HeroEyebrow" /></label>
-                            <label class="span-two">Hero Headline<InputText @bind-Value="Editor.HeroTitle" /></label>
-                            <label class="span-two">Hero Summary<InputTextArea @bind-Value="Editor.HeroSummary" /></label>
-                            <label>Card Highlight Title<InputText @bind-Value="Editor.HighlightTitle" /></label>
-                            <label>Card Highlight Subtitle<InputText @bind-Value="Editor.HighlightSubtitle" /></label>
-                        </div>
-                        <div class="admin-form-actions admin-form-gap">
-                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Brand Storefront →</button>
-                        </div>
-                    </EditForm>
-                </div>
-            </section>
+    <section class="admin-panel vispl-navy-card">
+        <div class="vispl-navy-card-head">
+            <h2>@(Editor.Id == 0 ? "Create Dynamic Brand" : $"Edit {Editor.BrandName}")</h2>
+            @if (!string.IsNullOrWhiteSpace(Editor.Slug))
+            {
+                <a href="@(Editor.IsDefaultFlagship ? "/" : $"/b/{Editor.Slug}")" target="_blank" style="color:#f5c531;font-weight:750;font-size:.74rem;text-decoration:none;">Preview Live ↗</a>
+            }
+            else
+            {
+                <span>Storefront CMS</span>
+            }
         </div>
-    </main>
+        <div class="vispl-navy-card-body">
+            <EditForm Model="Editor" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                <div class="admin-form-grid">
+                    <label>Brand Name<InputText @bind-Value="Editor.BrandName" placeholder="e.g. US Polo Assn" /></label>
+                    <label>URL Slug (/b/slug)<InputText @bind-Value="Editor.Slug" placeholder="us-polo" /></label>
+                    <label>Subtitle<InputText @bind-Value="Editor.PortalSubtitle" /></label>
+                    <label>Mark / Initials<InputText @bind-Value="Editor.BrandInitial" /></label>
+                    <label>Ownership Type
+                        <InputSelect @bind-Value="Editor.OwnershipType">
+                            <option value="ThirdParty">Third-Party Brand (Direct Buy)</option>
+                            <option value="OwnBrand">Own Brand (Private Label)</option>
+                            <option value="Flagship">Multi-Brand Flagship</option>
+                        </InputSelect>
+                    </label>
+                    <label>Country of Origin<InputText @bind-Value="Editor.CountryOfOrigin" /></label>
+                    <label>Custom Brand Domain (optional)<InputText @bind-Value="Editor.CustomDomain" placeholder="kapkids.kapson.com" /></label>
+                    <label>Sort Order<InputNumber @bind-Value="Editor.SortOrder" /></label>
+                    <label>Primary Colour<InputText type="color" @bind-Value="Editor.PrimaryColor" /></label>
+                    <label>Accent Colour<InputText type="color" @bind-Value="Editor.AccentColor" /></label>
+                    <label>Surface Colour<InputText type="color" @bind-Value="Editor.SurfaceColor" /></label>
+                    <label class="admin-check"><InputCheckbox @bind-Value="Editor.IsPublished" /><span>Published on kapson.com</span></label>
+                    <label class="span-two">Hero Eyebrow<InputText @bind-Value="Editor.HeroEyebrow" /></label>
+                    <label class="span-two">Hero Headline<InputText @bind-Value="Editor.HeroTitle" /></label>
+                    <label class="span-two">Hero Summary<InputTextArea @bind-Value="Editor.HeroSummary" /></label>
+                    <label>Card Highlight Title<InputText @bind-Value="Editor.HighlightTitle" /></label>
+                    <label>Card Highlight Subtitle<InputText @bind-Value="Editor.HighlightSubtitle" /></label>
+                </div>
+                <div class="admin-form-actions admin-form-gap">
+                    <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Brand Storefront →</button>
+                </div>
+            </EditForm>
+        </div>
+    </section>
 </div>
 
 @code {
@@ -132,7 +128,11 @@
         try
         {
             IsSaving = true;
-            var saved = await StorefrontService.SaveBrandAsync(Editor);
+            BrandStorefrontDto saved;
+            await using (var scope = ScopeFactory.CreateAsyncScope())
+            {
+                saved = await scope.ServiceProvider.GetRequiredService<IStorefrontManager>().SaveBrandAsync(Editor);
+            }
             await RefreshAsync();
             SelectBrand(saved);
             StatusClass = "success";
@@ -142,5 +142,9 @@
         finally { IsSaving = false; }
     }
 
-    private async Task RefreshAsync() => Brands = await StorefrontService.GetAllBrandsAsync();
+    private async Task RefreshAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        Brands = await scope.ServiceProvider.GetRequiredService<IStorefrontManager>().GetAllBrandsAsync();
+    }
 }

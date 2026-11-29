@@ -77,27 +77,9 @@
                     }
                     else if (SignedInPortal == AccountPortal.Platform)
                     {
-                        <label>
-                            <span>Choose Portal to Open</span>
-                            <span class="vertex-input-wrap">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
-                                <select @bind="ActiveSessionTargetPortal">
-                                    <option value="">Open Portal Chooser (/kapmanage)</option>
-                                    @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
-                                    {
-                                        <optgroup label="@grp.Key">
-                                            @foreach (var p in grp)
-                                            {
-                                                <option value="@p.DefaultPath">@p.Title</option>
-                                            }
-                                        </optgroup>
-                                    }
-                                </select>
-                            </span>
-                        </label>
-                        <button type="button" class="vertex-signin-button" @onclick="NavigateActiveSession">
-                            Continue to Selected Workspace →
-                        </button>
+                        <a class="vertex-signin-button" href="@Routing.Value.ManagementPath()">
+                            Open Enterprise Portal Chooser →
+                        </a>
                     }
                     else
                     {
@@ -143,29 +125,11 @@
                         </span>
                     </label>
 
-                    <label>
-                        <span>Destination Portal</span>
-                        <span class="vertex-input-wrap">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
-                            <select name="targetPortal">
-                                <option value="auto" selected>Auto-detect my authorized portal (Recommended)</option>
-                                @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
-                                {
-                                    <optgroup label="@grp.Key">
-                                        @foreach (var p in grp)
-                                        {
-                                            <option value="@p.Portal">@p.Title</option>
-                                        }
-                                    </optgroup>
-                                }
-                            </select>
-                        </span>
-                        <span class="vertex-field-hint">Choose a specific workspace or keep Auto-detect to open your authorized portal directly. Access is verified by role after sign-in.</span>
-                    </label>
+                    <input type="hidden" name="targetPortal" value="auto" />
 
                     <div class="vertex-login-session">
                         <span><i></i>Enterprise Identity &amp; Role Verification</span>
-                        <small>Encrypted 8h session</small>
+                        <small>Switch portals seamlessly after sign-in</small>
                     </div>
 
                     <button class="vertex-signin-button" type="submit">Sign In &amp; Continue →</button>
@@ -233,7 +197,6 @@
     private string SignedInName = string.Empty;
     private AccountPortal SignedInPortal = AccountPortal.Erp;
     private string SignedInPortalLabel = "Enterprise";
-    private string ActiveSessionTargetPortal = string.Empty;
 
     private string? ErrorMessage => Error switch
     {
@@ -288,14 +251,6 @@
     {
         var desc = PortalRegistry.All.FirstOrDefault(p => p.Portal == SignedInPortal);
         return desc is not null ? Routing.Value.ManagementPath(desc.DefaultPath) : Routing.Value.ManagementPath();
-    }
-
-    private void NavigateActiveSession()
-    {
-        var target = string.IsNullOrWhiteSpace(ActiveSessionTargetPortal)
-            ? Routing.Value.ManagementPath()
-            : Routing.Value.ManagementPath(ActiveSessionTargetPortal);
-        Navigation.NavigateTo(target);
     }
 
     public async ValueTask DisposeAsync()

@@ -1,188 +1,180 @@
 ﻿@page "/kapmanage"
+@layout ManagementLayout
 @attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
 @inject AuthenticationStateProvider AuthState
-@inject IEnterpriseAccessAccountService AccessService
+@inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Navigation
 @inject IOptions<PortalRoutingOptions> Routing
 
 <PageTitle>Portal Chooser | Kapson Enterprise ERP</PageTitle>
 
-<div class="admin-app">
-    <VisplShellChrome ShellMode="chooser"
-                      ActiveKey="chooser"
-                      ActiveTabTitle="Portal Chooser"
-                      Breadcrumb="KAPSON ERP › ENTERPRISE PORTAL CHOOSER" />
-
-    <main class="admin-page">
-        @if (UserPortal != AccountPortal.Platform && VisiblePortals.Count == 1)
+@if (UserPortal != AccountPortal.Platform && VisiblePortals.Count == 1)
+{
+    var own = VisiblePortals[0];
+    <section class="admin-panel vispl-navy-card" style="max-width:680px;margin:24px auto;">
+        <div class="vispl-navy-card-head">
+            <h2>Authorized Enterprise Workspace</h2>
+            <span>@own.Code</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            <div class="vispl-banner-head" style="margin-bottom:16px;">
+                <div class="vispl-banner-icon">@own.Code[..Math.Min(2, own.Code.Length)]</div>
+                <div>
+                    <h1 style="margin:0;font-family:Georgia,serif;font-size:1.75rem;color:#0f2048;">@own.Title</h1>
+                    <div class="vispl-banner-pills">
+                        <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
+                        <span class="vispl-meta-pill green">● Authorized Session</span>
+                        <span class="vispl-meta-pill">FY 2026-27</span>
+                    </div>
+                </div>
+            </div>
+            <p style="margin:0 0 22px;color:#5b6b86;line-height:1.6;">@own.Subtitle</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <a class="admin-button primary" href="@ResolveHref(own)">Open @own.Title →</a>
+                <a class="admin-button secondary" href="/" target="_blank">View kapson.com Storefront ↗</a>
+            </div>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">⊞</div>
+            <div>
+                <span class="admin-kicker">KAPSON ENTERPRISE WORKSPACES · VISPL SHELL</span>
+                <h1>Choose a Portal to Navigate</h1>
+                <p>
+                    Select any enabled business workspace below, or switch freely anytime from the persistent left sidebar, topbar switcher, or workspace tab strip.
+                    Authorized for <strong>@DisplayName</strong>.
+                </p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
+                    <span class="vispl-meta-pill green">● @VisiblePortals.Count Enabled Workspaces</span>
+                    <span class="vispl-meta-pill">FY 2026-27 · ₹ INR</span>
+                    <span class="vispl-meta-pill amber">Strict RBAC Enforced</span>
+                </div>
+            </div>
+        </div>
+        @if (UserPortal == AccountPortal.Platform)
         {
-            var own = VisiblePortals[0];
-            <section class="admin-panel vispl-navy-card" style="max-width:680px;margin:24px auto;">
-                <div class="vispl-navy-card-head">
-                    <h2>Authorized Enterprise Workspace</h2>
-                    <span>@own.Code</span>
-                </div>
-                <div class="vispl-navy-card-body">
-                    <div class="vispl-banner-head" style="margin-bottom:16px;">
-                        <div class="vispl-banner-icon">@own.Code[..Math.Min(2, own.Code.Length)]</div>
-                        <div>
-                            <h1 style="margin:0;font-family:Georgia,serif;font-size:1.75rem;color:#0f2048;">@own.Title</h1>
-                            <div class="vispl-banner-pills">
-                                <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
-                                <span class="vispl-meta-pill green">● Authorized Session</span>
-                                <span class="vispl-meta-pill">FY 2026-27</span>
-                            </div>
-                        </div>
-                    </div>
-                    <p style="margin:0 0 22px;color:#5b6b86;line-height:1.6;">@own.Subtitle</p>
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-                        <a class="admin-button primary" href="@ResolveHref(own)">Open @own.Title →</a>
-                        <a class="admin-button secondary" href="/" target="_blank">View kapson.com Storefront ↗</a>
-                    </div>
-                </div>
-            </section>
+            <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
+                <a class="admin-button gold" href="/kapmanage/admin/dashboard">Platform Admin →</a>
+                <a class="admin-button secondary" href="/kapmanage/admin/infra">4-DB &amp; Infra Health</a>
+            </div>
         }
-        else
-        {
-            <div class="admin-page-heading">
-                <div class="vispl-banner-head">
-                    <div class="vispl-banner-icon" aria-hidden="true">⊞</div>
-                    <div>
-                        <span class="admin-kicker">KAPSON ENTERPRISE WORKSPACES · VISPL SHELL</span>
-                        <h1>Choose a Portal to Navigate</h1>
-                        <p>
-                            Select any enabled business workspace below or jump directly using the portal selector.
-                            Workspaces are role-scoped and audited for <strong>@DisplayName</strong>.
-                        </p>
-                        <div class="vispl-banner-pills">
-                            <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
-                            <span class="vispl-meta-pill green">● @VisiblePortals.Count Enabled Workspaces</span>
-                            <span class="vispl-meta-pill">FY 2026-27 · ₹ INR</span>
-                            <span class="vispl-meta-pill amber">Strict RBAC Enforced</span>
-                        </div>
-                    </div>
-                </div>
-                @if (UserPortal == AccountPortal.Platform)
+    </div>
+
+    <div class="infra-kpi-grid">
+        <div class="infra-kpi">
+            <small>Active Workspaces</small>
+            <strong>@VisiblePortals.Count Portals</strong>
+            <em class="ok">Enabled for Kapson Retail</em>
+        </div>
+        <div class="infra-kpi">
+            <small>Core ERP &amp; FinSys</small>
+            <strong>@CoreCount Modules</strong>
+            <em class="ok">Executive, ERP, FinSys &amp; SCM</em>
+        </div>
+        <div class="infra-kpi">
+            <small>Store &amp; Omnichannel</small>
+            <strong>@StoreOpsCount Modules</strong>
+            <em class="ok">POS, Ops, VM, Projects &amp; CRM</em>
+        </div>
+        <div class="infra-kpi">
+            <small>People &amp; Governance</small>
+            <strong>@GovernanceCount Modules</strong>
+            <em class="ok">HRMS, ESS, Audit, Vendor &amp; QC</em>
+        </div>
+    </div>
+
+    <section class="vispl-filter-bar" aria-label="Portal workspace filters and quick jump">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;">
+            <span class="vispl-filter-label">Category</span>
+            <div class="vispl-pill-group wrap" role="tablist" aria-label="Filter portals by category">
+                <button type="button"
+                        class="vispl-pill-btn @(ActiveGroup is null ? "active" : null)"
+                        @onclick="() => ActiveGroup = null">
+                    All Portals (@VisiblePortals.Count)
+                </button>
+                @foreach (var groupName in PortalGroups)
                 {
-                    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
-                        <a class="admin-button gold" href="/kapmanage/admin/dashboard">Platform Admin →</a>
-                        <a class="admin-button secondary" href="/kapmanage/admin/infra">4-DB &amp; Infra Health</a>
-                    </div>
-                }
-            </div>
-
-            <div class="infra-kpi-grid">
-                <div class="infra-kpi">
-                    <small>Active Workspaces</small>
-                    <strong>@VisiblePortals.Count Portals</strong>
-                    <em class="ok">Enabled for Kapson Retail</em>
-                </div>
-                <div class="infra-kpi">
-                    <small>Core ERP &amp; FinSys</small>
-                    <strong>@CoreCount Modules</strong>
-                    <em class="ok">Executive, ERP, FinSys &amp; SCM</em>
-                </div>
-                <div class="infra-kpi">
-                    <small>Store &amp; Omnichannel</small>
-                    <strong>@StoreOpsCount Modules</strong>
-                    <em class="ok">POS, Ops, VM, Projects &amp; CRM</em>
-                </div>
-                <div class="infra-kpi">
-                    <small>People &amp; Governance</small>
-                    <strong>@GovernanceCount Modules</strong>
-                    <em class="ok">HRMS, ESS, Audit, Vendor &amp; QC</em>
-                </div>
-            </div>
-
-            <section class="vispl-filter-bar" aria-label="Portal workspace filters and quick jump">
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;">
-                    <span class="vispl-filter-label">Category</span>
-                    <div class="vispl-pill-group wrap" role="tablist" aria-label="Filter portals by category">
-                        <button type="button"
-                                class="vispl-pill-btn @(ActiveGroup is null ? "active" : null)"
-                                @onclick="() => ActiveGroup = null">
-                            All Portals (@VisiblePortals.Count)
-                        </button>
-                        @foreach (var groupName in PortalGroups)
-                        {
-                            var grp = groupName;
-                            var count = VisiblePortals.Count(p => p.Group == grp);
-                            <button type="button"
-                                    class="vispl-pill-btn @(ActiveGroup == grp ? "active" : null)"
-                                    @onclick="() => ActiveGroup = grp">
-                                @grp (@count)
-                            </button>
-                        }
-                    </div>
-                </div>
-
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding-top:8px;border-top:1px solid #edf2f8;">
-                    <span class="vispl-filter-label">Quick Jump</span>
-                    <select aria-label="Choose portal to navigate" style="min-width:220px;" @bind="QuickJumpPortalPath">
-                        <option value="">Jump directly to a portal…</option>
-                        @foreach (var grp in VisiblePortals.GroupBy(p => p.Group))
-                        {
-                            <optgroup label="@grp.Key">
-                                @foreach (var p in grp)
-                                {
-                                    <option value="@p.DefaultPath">@p.Title (@p.Code)</option>
-                                }
-                            </optgroup>
-                        }
-                    </select>
+                    var grp = groupName;
+                    var count = VisiblePortals.Count(p => p.Group == grp);
                     <button type="button"
-                            class="admin-button primary"
-                            disabled="@string.IsNullOrWhiteSpace(QuickJumpPortalPath)"
-                            @onclick="JumpToSelectedPortal">
-                        Open Selected →
+                            class="vispl-pill-btn @(ActiveGroup == grp ? "active" : null)"
+                            @onclick="() => ActiveGroup = grp">
+                        @grp (@count)
                     </button>
-                    <input type="search"
-                           style="margin-left:auto;min-width:260px;flex:0 1 320px;"
-                           placeholder="Search workspaces (Finance, POS, HR)…"
-                           @bind="SearchQuery"
-                           @bind:event="oninput" />
+                }
+            </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding-top:8px;border-top:1px solid #edf2f8;">
+            <span class="vispl-filter-label">Quick Jump</span>
+            <select aria-label="Choose portal to navigate" style="min-width:220px;" @bind="QuickJumpPortalPath">
+                <option value="">Jump directly to a portal…</option>
+                @foreach (var grp in VisiblePortals.GroupBy(p => p.Group))
+                {
+                    <optgroup label="@grp.Key">
+                        @foreach (var p in grp)
+                        {
+                            <option value="@p.DefaultPath">@p.Title (@p.Code)</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <button type="button"
+                    class="admin-button primary"
+                    disabled="@string.IsNullOrWhiteSpace(QuickJumpPortalPath)"
+                    @onclick="JumpToSelectedPortal">
+                Open Selected →
+            </button>
+            <input type="search"
+                   style="margin-left:auto;min-width:260px;flex:0 1 320px;"
+                   placeholder="Search workspaces (Finance, POS, HR)…"
+                   @bind="SearchQuery"
+                   @bind:event="oninput" />
+        </div>
+    </section>
+
+    @if (FilteredPortals.Count == 0)
+    {
+        <section class="admin-panel admin-empty-state">
+            <h2>No matching workspaces</h2>
+            <p>Try clearing your search term or selecting All Portals above.</p>
+        </section>
+    }
+    else
+    {
+        @foreach (var group in FilteredPortals.GroupBy(p => p.Group))
+        {
+            <section style="margin-bottom:26px;">
+                <div class="vispl-section-group-head">
+                    <h2>@group.Key</h2>
+                    <small>@group.Count() @(group.Count() == 1 ? "workspace" : "workspaces")</small>
+                </div>
+                <div class="portal-hub-grid">
+                    @foreach (var portal in group)
+                    {
+                        <a class="portal-card" href="@ResolveHref(portal)">
+                            <div class="portal-card-top">
+                                <span class="portal-code">@portal.Code</span>
+                                <span class="portal-badge">@portal.Group.Split(' ')[0].TrimEnd(',')</span>
+                            </div>
+                            <h2>@portal.Title</h2>
+                            <p>@portal.Subtitle</p>
+                            <div class="portal-card-foot">
+                                <span>Open Workspace</span>
+                                <span>→</span>
+                            </div>
+                        </a>
+                    }
                 </div>
             </section>
-
-            @if (FilteredPortals.Count == 0)
-            {
-                <section class="admin-panel admin-empty-state">
-                    <h2>No matching workspaces</h2>
-                    <p>Try clearing your search term or selecting All Portals above.</p>
-                </section>
-            }
-            else
-            {
-                @foreach (var group in FilteredPortals.GroupBy(p => p.Group))
-                {
-                    <section style="margin-bottom:26px;">
-                        <div class="vispl-section-group-head">
-                            <h2>@group.Key</h2>
-                            <small>@group.Count() @(group.Count() == 1 ? "workspace" : "workspaces")</small>
-                        </div>
-                        <div class="portal-hub-grid">
-                            @foreach (var portal in group)
-                            {
-                                <a class="portal-card" href="@ResolveHref(portal)">
-                                    <div class="portal-card-top">
-                                        <span class="portal-code">@portal.Code</span>
-                                        <span class="portal-badge">@portal.Group.Split(' ')[0].TrimEnd(',')</span>
-                                    </div>
-                                    <h2>@portal.Title</h2>
-                                    <p>@portal.Subtitle</p>
-                                    <div class="portal-card-foot">
-                                        <span>Open Workspace</span>
-                                        <span>→</span>
-                                    </div>
-                                </a>
-                            }
-                        </div>
-                    </section>
-                }
-            }
         }
-    </main>
-</div>
+    }
+}
 
 @code {
     private string DisplayName = string.Empty;
@@ -218,7 +210,11 @@
         var tenantKey = user.FindFirst("tenant_key")?.Value ?? "kapson";
         Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
 
-        Policy = await AccessService.GetTenantPolicyAsync(tenantKey);
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            var accessService = scope.ServiceProvider.GetRequiredService<IEnterpriseAccessAccountService>();
+            Policy = await accessService.GetTenantPolicyAsync(tenantKey);
+        }
 
         VisiblePortals = PortalRegistry.All
             .Where(IsAuthorizedAndEnabled)
@@ -263,7 +259,6 @@
             if (!enabled) return false;
         }
 
-        // Strict RBAC: Platform Admin can choose across enabled portals; every other account sees ONLY its own portal.
         return UserPortal == AccountPortal.Platform || UserPortal == portal.Portal;
     }
 

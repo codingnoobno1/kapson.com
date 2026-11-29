@@ -1,0 +1,67 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<div class="admin-app">
+    <VisplShellChrome CurrentPath="@CurrentPath" />
+    <main class="admin-page">
+        <ErrorBoundary @ref="_errorBoundary">
+            <ChildContent>
+                @Body
+            </ChildContent>
+            <ErrorContent>
+                <section class="admin-panel vispl-navy-card" style="max-width:640px;margin:24px auto;">
+                    <div class="vispl-navy-card-head">
+                        <h2>Workspace Recovery</h2>
+                        <span>Fault-Isolated</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <p style="margin:0 0 16px;color:#475569;line-height:1.55;">
+                            A transient network or database issue occurred while loading this view. Your session and all other portals remain active.
+                        </p>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                            <button type="button" class="admin-button primary" @onclick="Recover">Reload Workspace ↻</button>
+                            <a class="admin-button secondary" href="/kapmanage">Portal Chooser</a>
+                        </div>
+                    </div>
+                </section>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+</div>
+
+@code {
+    private ErrorBoundary? _errorBoundary;
+    private string CurrentPath = "/kapmanage";
+
+    protected override void OnInitialized()
+    {
+        CurrentPath = ExtractPath(Navigation.Uri);
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var next = ExtractPath(e.Location);
+        if (!string.Equals(CurrentPath, next, StringComparison.OrdinalIgnoreCase))
+        {
+            CurrentPath = next;
+            _errorBoundary?.Recover();
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void Recover() => _errorBoundary?.Recover();
+
+    private static string ExtractPath(string uri)
+    {
+        var parsed = new Uri(uri);
+        var path = parsed.AbsolutePath.TrimEnd('/');
+        return string.IsNullOrEmpty(path) ? "/kapmanage" : path;
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
+}

@@ -1,88 +1,85 @@
 @page "/kapmanage/admin/audit"
 @page "/admin/audit"
+@layout ManagementLayout
+@implements IDisposable
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
-@inject IEnterpriseAccessAccountService AccessService
+@inject IServiceScopeFactory ScopeFactory
 @inject IHrmsIntegrationClient HrmsClient
 
 <PageTitle>Unified Enterprise Identity Audit Log | Kapson Enterprise ERP</PageTitle>
 
-<div class="admin-app">
-    <AdminNav ActivePage="audit" />
-    <main class="admin-page">
-        <div class="admin-page-heading">
-            <div class="vispl-banner-head">
-                <div class="vispl-banner-icon" aria-hidden="true">AU</div>
-                <div>
-                    <span class="admin-kicker">CROSS-SERVICE COMPLIANCE &amp; SECURITY AUDIT</span>
-                    <h1>Unified Enterprise Identity Audit Log</h1>
-                    <p>Aggregates account provisioning, RBAC role edits, SSO revocations, Mobile API access switches, and lifecycle events across both <code>KapsonEnterpriseAuthDb</code> and live <code>VISPL HRMS</code>.</p>
-                    <div class="vispl-banner-pills">
-                        <span class="vispl-meta-pill navy">KAPSON_IDP + VISPL_HRMS</span>
-                        <span class="vispl-meta-pill green">● Immutable Ledger Stream</span>
-                    </div>
-                </div>
+<div class="admin-page-heading">
+    <div class="vispl-banner-head">
+        <div class="vispl-banner-icon" aria-hidden="true">AU</div>
+        <div>
+            <span class="admin-kicker">CROSS-SERVICE COMPLIANCE &amp; SECURITY AUDIT</span>
+            <h1>Unified Enterprise Identity Audit Log</h1>
+            <p>Aggregates account provisioning, RBAC role edits, SSO revocations, Mobile API access switches, and lifecycle events across both <code>KapsonEnterpriseAuthDb</code> and live <code>VISPL HRMS</code>.</p>
+            <div class="vispl-banner-pills">
+                <span class="vispl-meta-pill navy">KAPSON_IDP + VISPL_HRMS</span>
+                <span class="vispl-meta-pill green">● Immutable Ledger Stream</span>
             </div>
-            <button type="button" class="admin-button gold" @onclick="LoadAsync" disabled="@IsLoading">
-                @(IsLoading ? "Refreshing…" : "Refresh Audits ↻")
-            </button>
         </div>
-
-        <div class="infra-kpi-grid">
-            <div class="infra-kpi"><small>Total Unified Events</small><strong>@AllEntries.Count</strong><em class="ok">Sorted newest first</em></div>
-            <div class="infra-kpi"><small>Kapson Control Plane</small><strong>@KapsonCount events</strong><em class="ok">KapsonEnterpriseAuthDb</em></div>
-            <div class="infra-kpi"><small>VISPL HRMS Identity</small><strong>@HrmsCount events</strong><em class="@(HrmsCount > 0 ? "ok" : "warn")">RS256 M2M Live Feed</em></div>
-            <div class="infra-kpi"><small>Active Source Filter</small><strong>@(SourceFilter ?? "ALL")</strong><em class="ok">Fault-Isolated</em></div>
-        </div>
-
-        <div class="vispl-filter-bar">
-            <span class="vispl-filter-label">Source</span>
-            <div class="vispl-pill-group">
-                <button type="button" class="vispl-pill-btn @(SourceFilter == null ? "active" : null)" @onclick='() => SourceFilter = null'>All Sources (@AllEntries.Count)</button>
-                <button type="button" class="vispl-pill-btn @(SourceFilter == "KAPSON_IDP" ? "active" : null)" @onclick='() => SourceFilter = "KAPSON_IDP"'>Kapson Control Plane (@KapsonCount)</button>
-                <button type="button" class="vispl-pill-btn @(SourceFilter == "VISPL_HRMS" ? "active" : null)" @onclick='() => SourceFilter = "VISPL_HRMS"'>VISPL HRMS (@HrmsCount)</button>
-            </div>
-            <input type="search"
-                   style="margin-left:auto;min-width:240px;"
-                   placeholder="Search action, subject, or detail…"
-                   @bind="SearchQuery"
-                   @bind:event="oninput" />
-        </div>
-
-        <section class="admin-panel">
-            <div class="admin-section-title">
-                <div><span>AUDIT STREAM</span><h2>Cross-Service Identity Events</h2></div>
-                <small>Showing @FilteredEntries.Count of @AllEntries.Count events</small>
-            </div>
-
-            @if (FilteredEntries.Count == 0)
-            {
-                <div class="access-empty"><strong>No audit events recorded for this filter yet</strong><span>Changes to accounts, roles, SSO sessions, or tenant policies appear here automatically.</span></div>
-            }
-            else
-            {
-                <div class="admin-table-wrap">
-                    <table class="audit-table">
-                        <thead>
-                            <tr><th>Timestamp (UTC)</th><th>Source</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var e in FilteredEntries)
-                            {
-                                <tr>
-                                    <td style="white-space:nowrap;">@e.OccurredUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
-                                    <td><span class="vispl-status-pill @(e.Source == "KAPSON_IDP" ? "info" : "ok")">@e.Source</span></td>
-                                    <td><strong>@e.Action</strong></td>
-                                    <td>@e.SubjectType · <code>@e.SubjectId</code></td>
-                                    <td><code style="font-size:.73rem;word-break:break-all;">@e.DetailJson</code></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
-    </main>
+    </div>
+    <button type="button" class="admin-button gold" @onclick="LoadAsync" disabled="@IsLoading">
+        @(IsLoading ? "Refreshing…" : "Refresh Audits ↻")
+    </button>
 </div>
+
+<div class="infra-kpi-grid">
+    <div class="infra-kpi"><small>Total Unified Events</small><strong>@AllEntries.Count</strong><em class="ok">Sorted newest first</em></div>
+    <div class="infra-kpi"><small>Kapson Control Plane</small><strong>@KapsonCount events</strong><em class="ok">KapsonEnterpriseAuthDb</em></div>
+    <div class="infra-kpi"><small>VISPL HRMS Identity</small><strong>@HrmsCount events</strong><em class="@(HrmsCount > 0 ? "ok" : "warn")">@(IsLoadingHrms ? "Syncing M2M…" : "RS256 M2M Live Feed")</em></div>
+    <div class="infra-kpi"><small>Active Source Filter</small><strong>@(SourceFilter ?? "ALL")</strong><em class="ok">Fault-Isolated</em></div>
+</div>
+
+<div class="vispl-filter-bar">
+    <span class="vispl-filter-label">Source</span>
+    <div class="vispl-pill-group">
+        <button type="button" class="vispl-pill-btn @(SourceFilter == null ? "active" : null)" @onclick='() => SourceFilter = null'>All Sources (@AllEntries.Count)</button>
+        <button type="button" class="vispl-pill-btn @(SourceFilter == "KAPSON_IDP" ? "active" : null)" @onclick='() => SourceFilter = "KAPSON_IDP"'>Kapson Control Plane (@KapsonCount)</button>
+        <button type="button" class="vispl-pill-btn @(SourceFilter == "VISPL_HRMS" ? "active" : null)" @onclick='() => SourceFilter = "VISPL_HRMS"'>VISPL HRMS (@HrmsCount)</button>
+    </div>
+    <input type="search"
+           style="margin-left:auto;min-width:240px;"
+           placeholder="Search action, subject, or detail…"
+           @bind="SearchQuery"
+           @bind:event="oninput" />
+</div>
+
+<section class="admin-panel">
+    <div class="admin-section-title">
+        <div><span>AUDIT STREAM</span><h2>Cross-Service Identity Events</h2></div>
+        <small>Showing @FilteredEntries.Count of @AllEntries.Count events</small>
+    </div>
+
+    @if (FilteredEntries.Count == 0)
+    {
+        <div class="access-empty"><strong>No audit events recorded for this filter yet</strong><span>Changes to accounts, roles, SSO sessions, or tenant policies appear here automatically.</span></div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="audit-table">
+                <thead>
+                    <tr><th>Timestamp (UTC)</th><th>Source</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in FilteredEntries)
+                    {
+                        <tr>
+                            <td style="white-space:nowrap;">@e.OccurredUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td><span class="vispl-status-pill @(e.Source == "KAPSON_IDP" ? "info" : "ok")">@e.Source</span></td>
+                            <td><strong>@e.Action</strong></td>
+                            <td>@e.SubjectType · <code>@e.SubjectId</code></td>
+                            <td><code style="font-size:.73rem;word-break:break-all;">@e.DetailJson</code></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
 
 @code {
     private sealed record UnifiedAuditEntry(
@@ -94,11 +91,14 @@
         string? DetailJson);
 
     private List<UnifiedAuditEntry> AllEntries = [];
+    private List<UnifiedAuditEntry> LocalEntries = [];
     private int KapsonCount;
     private int HrmsCount;
     private string? SourceFilter;
     private string SearchQuery = string.Empty;
     private bool IsLoading;
+    private bool IsLoadingHrms;
+    private CancellationTokenSource? _cts;
 
     private IReadOnlyList<UnifiedAuditEntry> FilteredEntries => AllEntries
         .Where(x => string.IsNullOrWhiteSpace(SourceFilter) || x.Source == SourceFilter)
@@ -113,27 +113,65 @@
 
     private async Task LoadAsync()
     {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
         IsLoading = true;
         try
         {
-            var localTask = AccessService.GetAuditLogsAsync(take: 100);
-            var hrmsTask = HrmsClient.GetIdentityAuditsAsync("kapson", take: 50);
-            await Task.WhenAll(localTask, hrmsTask);
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var accessService = scope.ServiceProvider.GetRequiredService<IEnterpriseAccessAccountService>();
+            var local = await accessService.GetAuditLogsAsync(take: 100, ct: ct);
+            if (ct.IsCancellationRequested) return;
 
-            var local = localTask.Result;
-            var hrms = hrmsTask.Result;
             KapsonCount = local.Count;
-            HrmsCount = hrms.Count;
-
-            AllEntries = local
+            LocalEntries = local
                 .Select(e => new UnifiedAuditEntry("KAPSON_IDP", e.OccurredUtc, e.Action, e.SubjectType, e.SubjectId, e.DetailJson))
-                .Concat(hrms.Select(e => new UnifiedAuditEntry("VISPL_HRMS", e.OccurredUtc, e.Action, e.SubjectType, e.SubjectId, e.DetailJson)))
-                .OrderByDescending(e => e.OccurredUtc)
                 .ToList();
+            AllEntries = LocalEntries.OrderByDescending(e => e.OccurredUtc).ToList();
+            IsLoading = false;
+            StateHasChanged();
+
+            _ = LoadHrmsAuditsAsync(ct);
         }
+        catch (OperationCanceledException) { }
         finally
         {
             IsLoading = false;
         }
+    }
+
+    private async Task LoadHrmsAuditsAsync(CancellationToken ct)
+    {
+        IsLoadingHrms = true;
+        try
+        {
+            var hrms = await HrmsClient.GetIdentityAuditsAsync("kapson", take: 50, ct: ct);
+            if (ct.IsCancellationRequested) return;
+
+            HrmsCount = hrms.Count;
+            AllEntries = LocalEntries
+                .Concat(hrms.Select(e => new UnifiedAuditEntry("VISPL_HRMS", e.OccurredUtc, e.Action, e.SubjectType, e.SubjectId, e.DetailJson)))
+                .OrderByDescending(e => e.OccurredUtc)
+                .ToList();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            IsLoadingHrms = false;
+            if (!ct.IsCancellationRequested)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
     }
 }

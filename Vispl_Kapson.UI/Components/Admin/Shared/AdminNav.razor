@@ -1,20 +1,7 @@
-<VisplShellChrome ShellMode="admin"
-                  ActiveKey="@ActivePage"
-                  ActiveTabTitle="@ResolveTabTitle(ActivePage)"
-                  Breadcrumb="@($"KAPSON ERP › PLATFORM ADMIN › {ResolveTabTitle(ActivePage).ToUpperInvariant()}")" />
+@inject NavigationManager Navigation
+
+<VisplShellChrome CurrentPath="@(new Uri(Navigation.Uri).AbsolutePath)" />
 
 @code {
     [Parameter] public string ActivePage { get; set; } = "dashboard";
-
-    private static string ResolveTabTitle(string key) => key switch
-    {
-        "tenants" => "Clients & APIs",
-        "brands" => "Dynamic Brands",
-        "stores" => "Stores & Dark Stores",
-        "accounts" => "Enterprise Accounts",
-        "roles" => "Roles & RBAC Matrix",
-        "audit" => "Unified Audit Log",
-        "infra" => "4-DB & Infra Health",
-        _ => "Platform Dashboard"
-    };
 }

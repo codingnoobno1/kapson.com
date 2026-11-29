@@ -1,116 +1,111 @@
 @page "/kapmanage/admin/roles"
 @page "/admin/roles"
+@layout ManagementLayout
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
-@inject IEnterpriseAccessAccountService AccountService
-@inject IEnterpriseAccessRoleService RoleService
+@inject IServiceScopeFactory ScopeFactory
 @inject AuthenticationStateProvider AuthState
 
 <PageTitle>Roles &amp; RBAC Matrix | Kapson Enterprise ERP</PageTitle>
 
-<div class="admin-app">
-    <AdminNav ActivePage="roles" />
-    <main class="admin-page">
-        <div class="admin-page-heading">
-            <div class="vispl-banner-head">
-                <div class="vispl-banner-icon" aria-hidden="true">RB</div>
-                <div>
-                    <span class="admin-kicker">ROLE-BASED ACCESS CONTROL · 16 ENTERPRISE PORTALS</span>
-                    <h1>Roles &amp; Permission Matrix</h1>
-                    <p>Protected system roles are reconciled automatically. Create custom roles with exact module permissions across Retail ERP, FinSys, HR, Ops/VM, POS, Vendor B2B, Assets, and Employee portals.</p>
-                    <div class="vispl-banner-pills">
-                        <span class="vispl-meta-pill navy">@SelectedPortal Portal</span>
-                        <span class="vispl-meta-pill green">● @Roles.Count Roles</span>
-                        <span class="vispl-meta-pill">@Catalog.Count Granular Permissions</span>
+<div class="admin-page-heading">
+    <div class="vispl-banner-head">
+        <div class="vispl-banner-icon" aria-hidden="true">RB</div>
+        <div>
+            <span class="admin-kicker">ROLE-BASED ACCESS CONTROL · 16 ENTERPRISE PORTALS</span>
+            <h1>Roles &amp; Permission Matrix</h1>
+            <p>Protected system roles are reconciled automatically. Create custom roles with exact module permissions across Retail ERP, FinSys, HR, Ops/VM, POS, Vendor B2B, Assets, and Employee portals.</p>
+            <div class="vispl-banner-pills">
+                <span class="vispl-meta-pill navy">@SelectedPortal Portal</span>
+                <span class="vispl-meta-pill green">● @Roles.Count Roles</span>
+                <span class="vispl-meta-pill">@Catalog.Count Granular Permissions</span>
+            </div>
+        </div>
+    </div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
+        <a class="admin-button secondary" href="/kapmanage/admin/accounts">Manage Accounts</a>
+        <button class="admin-button gold" type="button" @onclick="NewRole">+ Create Custom Role</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
+
+<div class="vispl-filter-bar">
+    <span class="vispl-filter-label">Client</span>
+    <select aria-label="Licensed client" value="@SelectedTenantKey" @onchange="TenantChangedAsync">
+        @foreach (var t in Tenants)
+        {
+            <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
+        }
+    </select>
+    <span class="vispl-filter-label" style="margin-left:6px;">Portal</span>
+    <div class="vispl-pill-group wrap" role="group" aria-label="Role portal">
+        @foreach (var p in PortalRegistry.ClientManageablePortals)
+        {
+            <button type="button" class="vispl-pill-btn @(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
+        }
+    </div>
+</div>
+
+<div class="role-management-layout">
+    <section class="admin-panel access-list-panel">
+        <div class="admin-section-title"><div><span>@Roles.Count</span><h2>@SelectedPortal Roles</h2></div></div>
+        <div class="access-role-list">
+            @foreach (var r in Roles)
+            {
+                <button type="button" class="access-role-row @(SelectedRole?.Id == r.Id ? "selected" : null)" @onclick="() => SelectRole(r)">
+                    <span class="access-role-icon">@(r.IsSystem ? "◆" : "◇")</span>
+                    <span><strong>@r.DisplayName</strong><small>@r.RoleCode · @r.PermissionKeys.Count permissions</small></span>
+                    <span class="access-state-stack">
+                        <em class="@(r.IsActive ? "active" : "inactive")">@(r.IsActive ? "Active" : "Inactive")</em>
+                        <small>@r.AccountCount account@(r.AccountCount == 1 ? "" : "s")</small>
+                    </span>
+                </button>
+            }
+        </div>
+    </section>
+
+    <section class="admin-panel vispl-navy-card role-editor-panel">
+        <div class="vispl-navy-card-head">
+            <h2>@(SelectedRole is null ? "Create Custom Role" : SelectedRole.DisplayName)</h2>
+            <span>@(SelectedRole?.IsSystem == true ? "Protected System Role" : "Custom RBAC Bundle")</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            @if (SelectedRole?.IsSystem == true)
+            {
+                <div class="admin-alert warning" style="margin-bottom:14px;">
+                    <strong>@SelectedRole.DisplayName:</strong> @SelectedRole.Description
+                    <br /><small>Protected system roles stay synchronized with the permission catalog. Click <strong>+ Create Custom Role</strong> to author a tailored bundle.</small>
+                </div>
+                <PermissionMatrix Catalog="Catalog" PermissionKeys="SelectedRole.PermissionKeys" ReadOnly="true" />
+            }
+            else
+            {
+                <EditForm Model="EditorModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                    <div class="admin-form-grid">
+                        <label>Role code<InputText @bind-Value="EditorModel.RoleCode" disabled="@(SelectedRole is not null)" placeholder="ERP_MERCH_LEAD" /></label>
+                        <label>Display name<InputText @bind-Value="EditorModel.DisplayName" placeholder="Merchandise Buyer Lead" /></label>
+                        <label class="span-two">Description<InputTextArea @bind-Value="EditorModel.Description" /></label>
                     </div>
-                </div>
-            </div>
-            <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
-                <a class="admin-button secondary" href="/kapmanage/admin/accounts">Manage Accounts</a>
-                <button class="admin-button gold" type="button" @onclick="NewRole">+ Create Custom Role</button>
-            </div>
+                    <label class="admin-check access-active-check"><InputCheckbox @bind-Value="EditorModel.IsActive" /><span>Role active for assignment</span></label>
+                    <PermissionMatrix Catalog="Catalog" PermissionKeys="EditorModel.PermissionKeys" PermissionKeysChanged="keys => { EditorModel.PermissionKeys = keys; return Task.CompletedTask; }" />
+                    <div class="admin-form-actions admin-form-gap">
+                        <button class="admin-button primary" type="submit" disabled="@IsSaving">@(SelectedRole is null ? "Create Role →" : "Save Role →")</button>
+                        @if (SelectedRole is not null)
+                        {
+                            <button class="admin-button danger" type="button" @onclick="DeleteAsync" disabled="@(SelectedRole.AccountCount > 0)">Delete Role</button>
+                        }
+                    </div>
+                </EditForm>
+            }
         </div>
-
-        @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
-
-        <div class="vispl-filter-bar">
-            <span class="vispl-filter-label">Client</span>
-            <select aria-label="Licensed client" value="@SelectedTenantKey" @onchange="TenantChangedAsync">
-                @foreach (var t in Tenants)
-                {
-                    <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
-                }
-            </select>
-            <span class="vispl-filter-label" style="margin-left:6px;">Portal</span>
-            <div class="vispl-pill-group wrap" role="group" aria-label="Role portal">
-                @foreach (var p in PortalRegistry.ClientManageablePortals)
-                {
-                    <button type="button" class="vispl-pill-btn @(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
-                }
-            </div>
-        </div>
-
-        <div class="role-management-layout">
-            <section class="admin-panel access-list-panel">
-                <div class="admin-section-title"><div><span>@Roles.Count</span><h2>@SelectedPortal Roles</h2></div></div>
-                <div class="access-role-list">
-                    @foreach (var r in Roles)
-                    {
-                        <button type="button" class="access-role-row @(SelectedRole?.Id == r.Id ? "selected" : null)" @onclick="() => SelectRole(r)">
-                            <span class="access-role-icon">@(r.IsSystem ? "◆" : "◇")</span>
-                            <span><strong>@r.DisplayName</strong><small>@r.RoleCode · @r.PermissionKeys.Count permissions</small></span>
-                            <span class="access-state-stack">
-                                <em class="@(r.IsActive ? "active" : "inactive")">@(r.IsActive ? "Active" : "Inactive")</em>
-                                <small>@r.AccountCount account@(r.AccountCount == 1 ? "" : "s")</small>
-                            </span>
-                        </button>
-                    }
-                </div>
-            </section>
-
-            <section class="admin-panel vispl-navy-card role-editor-panel">
-                <div class="vispl-navy-card-head">
-                    <h2>@(SelectedRole is null ? "Create Custom Role" : SelectedRole.DisplayName)</h2>
-                    <span>@(SelectedRole?.IsSystem == true ? "Protected System Role" : "Custom RBAC Bundle")</span>
-                </div>
-                <div class="vispl-navy-card-body">
-                    @if (SelectedRole?.IsSystem == true)
-                    {
-                        <div class="admin-alert warning" style="margin-bottom:14px;">
-                            <strong>@SelectedRole.DisplayName:</strong> @SelectedRole.Description
-                            <br /><small>Protected system roles stay synchronized with the permission catalog. Click <strong>+ Create Custom Role</strong> to author a tailored bundle.</small>
-                        </div>
-                        <PermissionMatrix Catalog="Catalog" PermissionKeys="SelectedRole.PermissionKeys" ReadOnly="true" />
-                    }
-                    else
-                    {
-                        <EditForm Model="EditorModel" OnValidSubmit="SaveAsync">
-                            <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
-                            <div class="admin-form-grid">
-                                <label>Role code<InputText @bind-Value="EditorModel.RoleCode" disabled="@(SelectedRole is not null)" placeholder="ERP_MERCH_LEAD" /></label>
-                                <label>Display name<InputText @bind-Value="EditorModel.DisplayName" placeholder="Merchandise Buyer Lead" /></label>
-                                <label class="span-two">Description<InputTextArea @bind-Value="EditorModel.Description" /></label>
-                            </div>
-                            <label class="admin-check access-active-check"><InputCheckbox @bind-Value="EditorModel.IsActive" /><span>Role active for assignment</span></label>
-                            <PermissionMatrix Catalog="Catalog" PermissionKeys="EditorModel.PermissionKeys" PermissionKeysChanged="keys => { EditorModel.PermissionKeys = keys; return Task.CompletedTask; }" />
-                            <div class="admin-form-actions admin-form-gap">
-                                <button class="admin-button primary" type="submit" disabled="@IsSaving">@(SelectedRole is null ? "Create Role →" : "Save Role →")</button>
-                                @if (SelectedRole is not null)
-                                {
-                                    <button class="admin-button danger" type="button" @onclick="DeleteAsync" disabled="@(SelectedRole.AccountCount > 0)">Delete Role</button>
-                                }
-                            </div>
-                        </EditForm>
-                    }
-                </div>
-            </section>
-        </div>
-    </main>
+    </section>
 </div>
 
 @code {
     private IReadOnlyList<TenantChannelPolicyDto> Tenants = [];
     private IReadOnlyList<AccessRoleDto> Roles = [];
-    private IReadOnlyList<PermissionDefinitionDto> Catalog => RoleService.GetPermissionCatalog(SelectedPortal);
+    private IReadOnlyList<PermissionDefinitionDto> Catalog = [];
     private string SelectedTenantKey = "kapson";
     private AccountPortal SelectedPortal = AccountPortal.Erp;
     private AccessRoleDto? SelectedRole;
@@ -121,7 +116,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Tenants = await AccountService.GetTenantsAsync();
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            Tenants = await scope.ServiceProvider.GetRequiredService<IEnterpriseAccessAccountService>().GetTenantsAsync();
+        }
         if (Tenants.Count > 0) SelectedTenantKey = Tenants[0].TenantKey;
         await ReloadAsync();
     }
@@ -140,7 +138,10 @@
 
     private async Task ReloadAsync()
     {
-        Roles = await RoleService.GetAllAsync(SelectedTenantKey, SelectedPortal);
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var roleService = scope.ServiceProvider.GetRequiredService<IEnterpriseAccessRoleService>();
+        Catalog = roleService.GetPermissionCatalog(SelectedPortal);
+        Roles = await roleService.GetAllAsync(SelectedTenantKey, SelectedPortal);
         if (Roles.Count > 0) SelectRole(Roles[0]); else NewRole();
     }
 
@@ -167,7 +168,11 @@
         {
             IsSaving = true;
             var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var saved = await RoleService.SaveAsync(EditorModel, actor);
+            AccessRoleDto saved;
+            await using (var scope = ScopeFactory.CreateAsyncScope())
+            {
+                saved = await scope.ServiceProvider.GetRequiredService<IEnterpriseAccessRoleService>().SaveAsync(EditorModel, actor);
+            }
             await ReloadAsync();
             SelectRole(Roles.Single(r => r.Id == saved.Id));
             StatusClass = "success";
@@ -183,7 +188,10 @@
         try
         {
             var actor = (await AuthState.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
-            await RoleService.DeleteAsync(SelectedRole.Id, actor);
+            await using (var scope = ScopeFactory.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<IEnterpriseAccessRoleService>().DeleteAsync(SelectedRole.Id, actor);
+            }
             await ReloadAsync();
             StatusClass = "success";
             StatusMessage = "Custom role deleted.";

@@ -1,6 +1,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Navigation
 @inject IOptions<PortalRoutingOptions> Routing
+@inject IJSRuntime JS
 
 <header class="vispl-topbar">
     <button type="button" class="vispl-burger" @onclick="() => SidebarOpen = !SidebarOpen" aria-label="Toggle sidebar">
@@ -18,7 +19,7 @@
     <div class="vispl-global-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
         <input type="search"
-               placeholder="Filter sidebar navigation..."
+               placeholder="Filter portals..."
                aria-label="Filter navigation"
                @bind="NavSearch"
                @bind:event="oninput" />
@@ -45,17 +46,24 @@
         {
             <div class="vispl-ctx-switcher">
                 <small>Switch Portal</small>
-                <select aria-label="Switch active portal" @onchange="OnSwitchPortal">
-                    <option value="">Jump to portal…</option>
+                <select aria-label="Switch active portal" value="@SelectedSwitcherPath" @onchange="OnSwitchPortal">
+                    <option value="/kapmanage">Portal Chooser (All)</option>
                     @foreach (var grp in PortalRegistry.All.GroupBy(p => p.Group))
                     {
                         <optgroup label="@grp.Key">
                             @foreach (var p in grp)
                             {
-                                <option value="@p.DefaultPath">@p.Title</option>
+                                var target = Routing.Value.ManagementPath(p.DefaultPath);
+                                <option value="@target">@p.Title</option>
                             }
                         </optgroup>
                     }
+                    <optgroup label="Platform Admin Consoles">
+                        @foreach (var adm in AdminConsoleItems)
+                        {
+                            <option value="@adm.Href">@adm.Label</option>
+                        }
+                    </optgroup>
                 </select>
             </div>
         }
@@ -77,117 +85,52 @@
 <div class="vispl-sidebar-backdrop @(SidebarOpen ? "open" : null)" @onclick="CloseSidebar"></div>
 
 <aside class="vispl-sidebar @(SidebarOpen ? "open" : null)" aria-label="Enterprise Navigation">
-    @if (IsPlatformAdmin && (ShellMode == "admin" || ShellMode == "chooser"))
+    @if (IsPlatformAdmin)
     {
-        <div class="vispl-nav-group">
-            <span class="vispl-nav-heading">Overview</span>
-            @if (MatchesNav("Portal Chooser Workspaces Home"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "chooser" ? "active" : null)" href="/kapmanage" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">⊞</span><span>Portal Chooser</span>
-                </a>
-            }
-            @if (MatchesNav("Platform Dashboard Control Plane"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "dashboard" ? "active" : null)" href="/kapmanage/admin/dashboard" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">◈</span><span>Platform Dashboard</span>
-                </a>
-            }
-        </div>
-
-        <div class="vispl-nav-group">
-            <span class="vispl-nav-heading">Organization &amp; CMS</span>
-            @if (MatchesNav("Clients Domains Mobile APIs Tenants"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "tenants" ? "active" : null)" href="/kapmanage/admin/tenants" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">CL</span><span>Clients &amp; APIs</span>
-                </a>
-            }
-            @if (MatchesNav("Dynamic Brands Storefronts CMS"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "brands" ? "active" : null)" href="/kapmanage/admin/brands" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">BR</span><span>Dynamic Brands</span>
-                </a>
-            }
-            @if (MatchesNav("Nearby Stores Dark Stores Locations"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "stores" ? "active" : null)" href="/kapmanage/admin/stores" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">ST</span><span>Stores &amp; Dark Stores</span>
-                </a>
-            }
-        </div>
-
-        <div class="vispl-nav-group">
-            <span class="vispl-nav-heading">Identity &amp; Governance</span>
-            @if (MatchesNav("Enterprise Accounts Users Provision"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "accounts" ? "active" : null)" href="/kapmanage/admin/accounts" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">ID</span><span>Accounts</span>
-                </a>
-            }
-            @if (MatchesNav("Roles RBAC Permission Matrix"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "roles" ? "active" : null)" href="/kapmanage/admin/roles" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">RB</span><span>Roles &amp; RBAC</span>
-                </a>
-            }
-            @if (MatchesNav("Unified Audit Log Security HRMS"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "audit" ? "active" : null)" href="/kapmanage/admin/audit" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">AU</span><span>Audit Log</span>
-                </a>
-            }
-            @if (MatchesNav("4-DB Infra Health Observability Outbox"))
-            {
-                <a class="vispl-nav-item @(ActiveKey == "infra" ? "active" : null)" href="/kapmanage/admin/infra" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">IN</span><span>4-DB &amp; Infra</span>
-                </a>
-            }
-        </div>
-
-        <div class="vispl-nav-group">
-            <span class="vispl-nav-heading">Operational Portals</span>
-            @foreach (var p in PortalRegistry.All.Where(x => x.Portal != AccountPortal.Platform && MatchesNav($"{x.Title} {x.Code} {x.Group}")))
-            {
-                <a class="vispl-nav-item" href="@Routing.Value.ManagementPath(p.DefaultPath)" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">@p.Code[..Math.Min(2, p.Code.Length)]</span>
-                    <span>@p.Title</span>
-                </a>
-            }
-        </div>
+        @foreach (var group in AdminSidebarGroups)
+        {
+            var visibleItems = group.Items.Where(i => MatchesNav($"{i.Label} {i.SearchTags} {group.Heading}")).ToList();
+            if (visibleItems.Count == 0) continue;
+            var isExpanded = !string.IsNullOrWhiteSpace(NavSearch) || !CollapsedGroups.Contains(group.Key);
+            <div class="vispl-nav-group">
+                <button type="button" class="vispl-nav-heading" @onclick="() => ToggleGroup(group.Key)">
+                    <span>@group.Heading</span>
+                    <span class="vispl-nav-chevron" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
+                </button>
+                @if (isExpanded)
+                {
+                    @foreach (var item in visibleItems)
+                    {
+                        <a class="vispl-nav-item @(ActiveRoute.Key == item.Key ? "active" : null)"
+                           href="@item.Href"
+                           @onclick="CloseSidebar">
+                            <span class="vispl-nav-ico">@item.Code</span>
+                            <span>@item.Label</span>
+                        </a>
+                    }
+                }
+            </div>
+        }
     }
     else
     {
         <div class="vispl-nav-group">
-            <span class="vispl-nav-heading">@ActivePortalGroup</span>
+            <div class="vispl-nav-heading" style="cursor:default;">
+                <span>@ActivePortalGroup</span>
+            </div>
             <a class="vispl-nav-item active" href="@CurrentPortalHref" @onclick="CloseSidebar">
                 <span class="vispl-nav-ico">@ActivePortalIcon</span>
-                <span>@ActiveTabTitle</span>
+                <span>@ActiveRoute.TabTitle</span>
             </a>
             @foreach (var item in PortalSectionLinks.Where(s => MatchesNav(s.Label)))
             {
-                <a class="vispl-nav-item" href="@($"{CurrentPortalHref}#{item.Anchor}")" @onclick="CloseSidebar">
+                var anchor = item.Anchor;
+                <button type="button" class="vispl-nav-item" @onclick="() => ScrollToSectionAsync(anchor)">
                     <span class="vispl-nav-ico">@item.Code</span>
                     <span>@item.Label</span>
-                </a>
+                </button>
             }
         </div>
-
-        @if (IsPlatformAdmin)
-        {
-            <div class="vispl-nav-group">
-                <span class="vispl-nav-heading">Admin Navigation</span>
-                <a class="vispl-nav-item" href="/kapmanage" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">⊞</span><span>Portal Chooser</span>
-                </a>
-                <a class="vispl-nav-item" href="/kapmanage/admin/dashboard" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">◈</span><span>Platform Admin</span>
-                </a>
-                <a class="vispl-nav-item" href="/kapmanage/admin/infra" @onclick="CloseSidebar">
-                    <span class="vispl-nav-ico">IN</span><span>4-DB &amp; Infra</span>
-                </a>
-            </div>
-        }
     }
 
     <div class="vispl-sidebar-footer">
@@ -200,37 +143,49 @@
     <div class="vispl-tabs-left">
         @if (IsPlatformAdmin)
         {
-            <a class="vispl-tab-pill @(ActiveKey == "chooser" ? "active" : null)" href="/kapmanage">
+            <a class="vispl-tab-pill @(ActiveRoute.Key == "chooser" ? "active" : null)" href="/kapmanage">
                 <span>⌂</span><span>PORTAL CHOOSER</span>
             </a>
+            @foreach (var tab in OpenTabs)
+            {
+                var isActive = tab.Key == ActiveRoute.Key;
+                var tabKey = tab.Key;
+                <span class="vispl-tab-pill @(isActive ? "active" : null)">
+                    <a href="@tab.Href" style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                        <span>@tab.Title</span>
+                    </a>
+                    <button type="button"
+                            class="vispl-tab-close"
+                            title="Close tab"
+                            aria-label="Close @tab.Title tab"
+                            @onclick="() => CloseTab(tabKey)">×</button>
+                </span>
+            }
         }
         else
         {
             <span class="vispl-tab-pill">
                 <span>⌂</span><span>WORKSPACE</span>
             </span>
-        }
-        @if (ActiveKey != "chooser")
-        {
             <span class="vispl-tab-pill active">
-                <span>@ActiveTabTitle</span>
+                <span>@ActiveRoute.TabTitle</span>
             </span>
         }
     </div>
     <div class="vispl-tabbar-right">
         <span class="vispl-live-dot" aria-hidden="true"></span>
-        <span>@Breadcrumb</span>
+        <span>@ActiveRoute.Breadcrumb</span>
     </div>
 </div>
 
 @code {
-    [Parameter] public string ShellMode { get; set; } = "admin"; // admin | chooser | portal
-    [Parameter] public string ActiveKey { get; set; } = "dashboard";
-    [Parameter] public string ActiveTabTitle { get; set; } = "Platform Dashboard";
-    [Parameter] public string Breadcrumb { get; set; } = "KAPSON ERP › CONTROL PLANE";
-    [Parameter] public AccountPortal? ActivePortal { get; set; }
+    [Parameter] public string CurrentPath { get; set; } = "/kapmanage";
 
     private sealed record SectionLink(string Code, string Label, string Anchor);
+    private sealed record NavItem(string Key, string Code, string Label, string Href, string SearchTags);
+    private sealed record NavGroup(string Key, string Heading, IReadOnlyList<NavItem> Items);
+    private sealed record RouteMeta(string Key, string TabTitle, string Breadcrumb, string CanonicalPath, AccountPortal? Portal);
+    private sealed record OpenTab(string Key, string Title, string Href);
 
     private bool SidebarOpen;
     private bool IsPlatformAdmin;
@@ -243,31 +198,82 @@
     private string FinancialYears = "FY 2026-27";
     private AccountPortal UserPortal = AccountPortal.Erp;
 
+    private RouteMeta ActiveRoute = new("chooser", "Portal Chooser", "KAPSON ERP › ENTERPRISE PORTAL CHOOSER", "/kapmanage", null);
+    private string SelectedSwitcherPath = "/kapmanage";
+    private readonly HashSet<string> CollapsedGroups = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<OpenTab> OpenTabs = [];
+
+    private static readonly IReadOnlyList<NavItem> AdminConsoleItems =
+    [
+        new("dashboard", "◈", "Platform Dashboard", "/kapmanage/admin/dashboard", "platform admin control plane overview"),
+        new("tenants", "CL", "Clients & APIs", "/kapmanage/admin/tenants", "clients domains mobile api switches tenants"),
+        new("brands", "BR", "Dynamic Brands", "/kapmanage/admin/brands", "brands storefronts cms kapkids"),
+        new("stores", "ST", "Stores & Dark Stores", "/kapmanage/admin/stores", "nearby stores dark stores locations"),
+        new("accounts", "ID", "Accounts", "/kapmanage/admin/accounts", "enterprise accounts users provisioning"),
+        new("roles", "RB", "Roles & RBAC", "/kapmanage/admin/roles", "roles permission matrix rbac"),
+        new("audit", "AU", "Audit Log", "/kapmanage/admin/audit", "unified audit log security hrms"),
+        new("infra", "IN", "4-DB & Infra", "/kapmanage/admin/infra", "infra health observability outbox database")
+    ];
+
+    private IReadOnlyList<NavGroup> AdminSidebarGroups =>
+    [
+        new("overview", "Overview",
+        [
+            new("chooser", "⊞", "Portal Chooser", "/kapmanage", "home workspaces portals chooser"),
+            new("dashboard", "◈", "Platform Dashboard", "/kapmanage/admin/dashboard", "platform admin control plane")
+        ]),
+        new("core", "Core ERP & FinSys",
+        [
+            new("director", "DI", "Director & Analytics", Routing.Value.ManagementPath("/director"), "executive digital analytics dark stores"),
+            new("erp", "ER", "Merchandise & ERP", Routing.Value.ManagementPath("/erp"), "procurement po so grn fifo inventory"),
+            new("finance", "FI", "Accounts & FinSys", Routing.Value.ManagementPath("/finance"), "finance budgets vouchers tcs ledger gl"),
+            new("scm", "SC", "Supply Chain & WMS", Routing.Value.ManagementPath("/scm"), "wms warehouse own brand ean sku")
+        ]),
+        new("store", "Store & Omnichannel",
+        [
+            new("ops", "OP", "Store Operations", Routing.Value.ManagementPath("/ops"), "replenishment ist kpis store ops"),
+            new("vm", "VM", "Visual Merchandising", Routing.Value.ManagementPath("/vm"), "pspd mannequin window floor"),
+            new("projects", "PR", "BD & Store Projects", Routing.Value.ManagementPath("/projects"), "expansion new stores bd projects"),
+            new("pos", "PO", "Store & Touch POS", Routing.Value.ManagementPath("/pos"), "counter billing pos fifo dual mrp"),
+            new("marketing", "MK", "CRM & Marketing", Routing.Value.ManagementPath("/marketing"), "loyalty campaigns schemes discounts")
+        ]),
+        new("people", "People & Governance",
+        [
+            new("hr", "HR", "HR & Payroll (HRMS)", Routing.Value.ManagementPath("/hr"), "hrms payroll leave attendance recruitment sso"),
+            new("ess", "ES", "Employee Self-Service", Routing.Value.ManagementPath("/ess"), "ess staff payslips leave"),
+            new("vendor", "VN", "Vendor / B2B Portal", Routing.Value.ManagementPath("/vendor"), "vendor brand partner b2b"),
+            new("assets", "AS", "Fixed Assets", Routing.Value.ManagementPath("/assets"), "assets amc maintenance"),
+            new("security", "SE", "IT & Security Vision", Routing.Value.ManagementPath("/security"), "security ai vision footfall tickets"),
+            new("compliance", "CM", "CS Compliance & QC", Routing.Value.ManagementPath("/compliance"), "statutory compliance filings quality qc")
+        ]),
+        new("admin", "Platform Admin", AdminConsoleItems.Skip(1).ToList())
+    ];
+
     private string BrandHomeHref => IsPlatformAdmin ? "/kapmanage" : CurrentPortalHref;
 
     private string CurrentPortalHref
     {
         get
         {
-            var portal = ActivePortal ?? UserPortal;
+            var portal = ActiveRoute.Portal ?? UserPortal;
             var desc = PortalRegistry.All.FirstOrDefault(p => p.Portal == portal);
             return desc is not null ? Routing.Value.ManagementPath(desc.DefaultPath) : "/kapmanage";
         }
     }
 
     private string ActivePortalGroup =>
-        PortalRegistry.All.FirstOrDefault(p => p.Portal == (ActivePortal ?? UserPortal))?.Group ?? "Workspace";
+        PortalRegistry.All.FirstOrDefault(p => p.Portal == (ActiveRoute.Portal ?? UserPortal))?.Group ?? "Workspace";
 
     private string ActivePortalIcon
     {
         get
         {
-            var code = PortalRegistry.All.FirstOrDefault(p => p.Portal == (ActivePortal ?? UserPortal))?.Code ?? "WS";
+            var code = PortalRegistry.All.FirstOrDefault(p => p.Portal == (ActiveRoute.Portal ?? UserPortal))?.Code ?? "WS";
             return code[..Math.Min(2, code.Length)];
         }
     }
 
-    private IReadOnlyList<SectionLink> PortalSectionLinks => (ActivePortal ?? UserPortal) switch
+    private IReadOnlyList<SectionLink> PortalSectionLinks => (ActiveRoute.Portal ?? UserPortal) switch
     {
         AccountPortal.Finance => [
             new("GL", "Vouchers & Auto TCS", "section-main"),
@@ -314,6 +320,60 @@
         FinancialYears = FormatScope(user.FindFirst("allowed_fys")?.Value, "FY 2026-27");
     }
 
+    protected override void OnParametersSet()
+    {
+        ActiveRoute = ResolveRoute(CurrentPath);
+        SelectedSwitcherPath = ActiveRoute.CanonicalPath;
+
+        if (ActiveRoute.Key != "chooser")
+        {
+            var existingIdx = OpenTabs.FindIndex(t => t.Key == ActiveRoute.Key);
+            if (existingIdx < 0)
+            {
+                OpenTabs.Add(new OpenTab(ActiveRoute.Key, ActiveRoute.TabTitle, ActiveRoute.CanonicalPath));
+                while (OpenTabs.Count > 5)
+                {
+                    OpenTabs.RemoveAt(0);
+                }
+            }
+        }
+    }
+
+    private void ToggleGroup(string groupKey)
+    {
+        if (!CollapsedGroups.Add(groupKey))
+        {
+            CollapsedGroups.Remove(groupKey);
+        }
+    }
+
+    private void CloseTab(string tabKey)
+    {
+        var idx = OpenTabs.FindIndex(t => t.Key == tabKey);
+        if (idx < 0) return;
+
+        var closingActive = tabKey == ActiveRoute.Key;
+        OpenTabs.RemoveAt(idx);
+
+        if (closingActive)
+        {
+            var nextHref = OpenTabs.Count > 0
+                ? OpenTabs[Math.Max(0, idx - 1)].Href
+                : "/kapmanage";
+            Navigation.NavigateTo(nextHref);
+        }
+    }
+
+    private async Task ScrollToSectionAsync(string anchor)
+    {
+        SidebarOpen = false;
+        try
+        {
+            await JS.InvokeVoidAsync("visplScrollTo", anchor);
+        }
+        catch (JSException) { }
+    }
+
     private bool MatchesNav(string text) =>
         string.IsNullOrWhiteSpace(NavSearch) ||
         text.Contains(NavSearch.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -325,7 +385,43 @@
         var path = e.Value?.ToString();
         if (string.IsNullOrWhiteSpace(path)) return;
         SidebarOpen = false;
-        Navigation.NavigateTo(Routing.Value.ManagementPath(path));
+        SelectedSwitcherPath = path;
+        Navigation.NavigateTo(path);
+    }
+
+    private static RouteMeta ResolveRoute(string rawPath)
+    {
+        var path = (rawPath ?? "/kapmanage").TrimEnd('/').ToLowerInvariant();
+        if (string.IsNullOrEmpty(path)) path = "/kapmanage";
+
+        return path switch
+        {
+            "/kapmanage" => new("chooser", "Portal Chooser", "KAPSON ERP › ENTERPRISE PORTAL CHOOSER", "/kapmanage", null),
+            "/kapmanage/admin/dashboard" or "/admin/dashboard" => new("dashboard", "Platform Dashboard", "KAPSON ERP › PLATFORM ADMIN › PLATFORM DASHBOARD", "/kapmanage/admin/dashboard", AccountPortal.Platform),
+            "/kapmanage/admin/tenants" or "/admin/tenants" => new("tenants", "Clients & APIs", "KAPSON ERP › PLATFORM ADMIN › CLIENTS & APIS", "/kapmanage/admin/tenants", AccountPortal.Platform),
+            "/kapmanage/admin/brands" or "/admin/brands" => new("brands", "Dynamic Brands", "KAPSON ERP › PLATFORM ADMIN › DYNAMIC BRANDS", "/kapmanage/admin/brands", AccountPortal.Platform),
+            "/kapmanage/admin/stores" or "/admin/stores" => new("stores", "Stores & Dark Stores", "KAPSON ERP › PLATFORM ADMIN › STORES & DARK STORES", "/kapmanage/admin/stores", AccountPortal.Platform),
+            "/kapmanage/admin/accounts" or "/admin/accounts" => new("accounts", "Enterprise Accounts", "KAPSON ERP › PLATFORM ADMIN › ENTERPRISE ACCOUNTS", "/kapmanage/admin/accounts", AccountPortal.Platform),
+            "/kapmanage/admin/roles" or "/admin/roles" => new("roles", "Roles & RBAC", "KAPSON ERP › PLATFORM ADMIN › ROLES & RBAC MATRIX", "/kapmanage/admin/roles", AccountPortal.Platform),
+            "/kapmanage/admin/audit" or "/admin/audit" => new("audit", "Unified Audit Log", "KAPSON ERP › PLATFORM ADMIN › UNIFIED AUDIT LOG", "/kapmanage/admin/audit", AccountPortal.Platform),
+            "/kapmanage/admin/infra" or "/admin/infra" => new("infra", "4-DB & Infra", "KAPSON ERP › PLATFORM ADMIN › 4-DB & INFRA HEALTH", "/kapmanage/admin/infra", AccountPortal.Platform),
+            "/kapmanage/director" => new("director", "Director Analytics", "KAPSON ERP › DIRECTOR › EXECUTIVE ANALYTICS", "/kapmanage/director", AccountPortal.Director),
+            "/kapmanage/erp" => new("erp", "Merchandise & ERP", "KAPSON ERP › ERP › PROCUREMENT & INVENTORY", "/kapmanage/erp", AccountPortal.Erp),
+            "/kapmanage/finance" => new("finance", "Accounts & FinSys", "KAPSON ERP › FINSYS › ACCOUNTS, FINANCE & BUDGETS", "/kapmanage/finance", AccountPortal.Finance),
+            "/kapmanage/scm" => new("scm", "Supply Chain & WMS", "KAPSON ERP › SCM › WMS & OWN-BRAND PRODUCTION", "/kapmanage/scm", AccountPortal.SupplyChain),
+            "/kapmanage/ops" => new("ops", "Store Operations", "KAPSON ERP › OPS › STORE OPS & REPLENISHMENT", "/kapmanage/ops", AccountPortal.Operations),
+            "/kapmanage/vm" => new("vm", "Visual Merchandising", "KAPSON ERP › VM › PSPD & WINDOW STUDIO", "/kapmanage/vm", AccountPortal.VisualMerchandising),
+            "/kapmanage/projects" => new("projects", "BD & Projects", "KAPSON ERP › PROJECTS › NEW-STORE PIPELINE", "/kapmanage/projects", AccountPortal.Projects),
+            "/kapmanage/pos" => new("pos", "Touch POS Console", "KAPSON ERP › POS › STORE & TOUCH POS", "/kapmanage/pos", AccountPortal.Pos),
+            "/kapmanage/marketing" => new("marketing", "CRM & Marketing", "KAPSON ERP › MARKETING › LOYALTY & CAMPAIGNS", "/kapmanage/marketing", AccountPortal.Marketing),
+            "/kapmanage/vendor" => new("vendor", "Vendor B2B Portal", "KAPSON ERP › VENDOR › BRAND PARTNER PORTAL", "/kapmanage/vendor", AccountPortal.Vendor),
+            "/kapmanage/assets" => new("assets", "Fixed Assets", "KAPSON ERP › ASSETS › FIXED ASSET REGISTER", "/kapmanage/assets", AccountPortal.AssetAdmin),
+            "/kapmanage/security" => new("security", "IT & Security", "KAPSON ERP › SECURITY › AI VISION & ROUTER", "/kapmanage/security", AccountPortal.SecurityIt),
+            "/kapmanage/compliance" => new("compliance", "Compliance & QC", "KAPSON ERP › COMPLIANCE › STATUTORY & QUALITY", "/kapmanage/compliance", AccountPortal.ComplianceQuality),
+            "/kapmanage/hr" => new("hr", "HR & Payroll", "KAPSON ERP › HRMS › WORKFORCE & PAYROLL", "/kapmanage/hr", AccountPortal.Hr),
+            "/kapmanage/ess" => new("ess", "Employee Self-Service", "KAPSON ERP › ESS › EMPLOYEE SELF-SERVICE", "/kapmanage/ess", AccountPortal.Employee),
+            _ => new("workspace", "Workspace", "KAPSON ERP › WORKSPACE", path, null)
+        };
     }
 
     private static string ComputeInitials(string name)
