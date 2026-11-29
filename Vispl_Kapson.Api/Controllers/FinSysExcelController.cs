@@ -11,6 +11,7 @@ namespace Vispl_Kapson.Api.Controllers;
 public sealed class FinSysExcelController(
     IFinSysCoreManager finSysCore,
     IStorefrontAdminManager storefrontAdmin,
+    IFinSysReportsManager finSysReports,
     IExcelWorkbookService excel) : ControllerBase
 {
     [HttpGet("export/{reportKey}")]
@@ -23,6 +24,39 @@ public sealed class FinSysExcelController(
     {
         var tenant = User.FindFirst("tenant_key")?.Value ?? "kapson";
         var actor = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "Enterprise User";
+
+        if (reportKey is "trial-balance" or "profit-and-loss" or "balance-sheet" or "tcs-register")
+        {
+            var pack = await finSysReports.GetFinancialPackAsync(tenant, "FY2026-27", ct);
+            ExcelSheetRequest finSheet = reportKey switch
+            {
+                "trial-balance" => new ExcelSheetRequest(
+                    "Trial Balance", "VISPL FinSys — Trial Balance (FY 2026-27)", actor,
+                    [new("Code"), new("Account Name"), new("Type"), new("Group"), new("Total Debit", true, true), new("Total Credit", true, true), new("Closing Debit", true, true), new("Closing Credit", true, true)],
+                    pack.TrialBalance.Select(r => (IReadOnlyList<object?>)[r.AccountCode, r.AccountName, r.AccountType, r.AccountGroup, r.TotalDebit, r.TotalCredit, r.ClosingDebit, r.ClosingCredit]).ToList(),
+                    IncludeTotalsRow: true),
+                "profit-and-loss" => new ExcelSheetRequest(
+                    "Profit and Loss", "VISPL FinSys — Statement of Profit & Loss (FY 2026-27)", actor,
+                    [new("Section"), new("Account Code"), new("Account Name"), new("Group"), new("Amount (INR)", true, true)],
+                    pack.ProfitAndLoss.Select(r => (IReadOnlyList<object?>)[r.Section, r.AccountCode, r.AccountName, r.AccountGroup, r.Amount]).ToList(),
+                    IncludeTotalsRow: false),
+                "balance-sheet" => new ExcelSheetRequest(
+                    "Balance Sheet", "VISPL FinSys — Balance Sheet (FY 2026-27)", actor,
+                    [new("Section"), new("Account Code"), new("Account Name"), new("Group"), new("Balance (INR)", true, true)],
+                    pack.BalanceSheet.Select(r => (IReadOnlyList<object?>)[r.Section, r.AccountCode, r.AccountName, r.AccountGroup, r.Amount]).ToList(),
+                    IncludeTotalsRow: false),
+                _ => new ExcelSheetRequest(
+                    "TCS Register", "VISPL FinSys — Sec 206C(1H) 0.1% TCS Register", actor,
+                    [new("Voucher No"), new("Date"), new("Counterparty"), new("Account Head"), new("Base Amount", true, true), new("TCS %", true), new("TCS Amount", true, true), new("Total Amount", true, true), new("Status")],
+                    pack.TcsRegister.Select(r => (IReadOnlyList<object?>)[r.VoucherNumber, r.PostedUtc, r.Counterparty, r.AccountHead, r.BaseAmount, r.TcsRatePercent, r.TcsAmount, r.TotalAmount, r.Status]).ToList(),
+                    IncludeTotalsRow: true)
+            };
+
+            var finCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+            var finBytes = finCsv ? excel.BuildCsv(finSheet) : excel.BuildXlsx(finSheet);
+            return File(finBytes, finCsv ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"kapsons-finsys-{reportKey}-{DateTime.UtcNow:yyyyMMdd}.{(finCsv ? "csv" : "xlsx")}");
+        }
 
         if (reportKey.StartsWith("storefront-", StringComparison.OrdinalIgnoreCase))
         {

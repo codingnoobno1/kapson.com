@@ -1,0 +1,413 @@
+@page "/kapmanage/finsys-finance"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>VISPL FinSys Financial Reports &amp; Vouchers | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head">
+            <h2>Workspace Access</h2>
+            <span>Restricted</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for Financial Statements</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Financial Reports (Trial Balance, P&amp;L, Balance Sheet) are restricted to Finance, Director, and Platform Admin roles.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">GL</div>
+            <div>
+                <span class="admin-kicker">VISPL FINSYS · VOUCHERS · TRIAL BALANCE · P&amp;L · BALANCE SHEET · TCS</span>
+                <h1>Executive Financial Dashboard &amp; Statements</h1>
+                <p>Real-time double-entry Trial Balance, Profit &amp; Loss, Balance Sheet, Sec 206C(1H) 0.1% TCS Register, and CFO Voucher Approval Workflow.</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">KAPSON-RETAIL · FY 2026-27</span>
+                    @if (Pack is not null)
+                    {
+                        <span class="vispl-meta-pill @(Pack.IsTrialBalanceBalanced ? "green" : "amber")">
+                            @(Pack.IsTrialBalanceBalanced ? "● Trial Balance Balanced (Dr = Cr)" : "⚠ Trial Balance Variance")
+                        </span>
+                    }
+                    <span class="vispl-meta-pill">Currency: ₹ INR</span>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="admin-button secondary" href="/kapmanage/finsys">← FinSys Masters &amp; FIFO Stock</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync" disabled="@IsLoading">
+                @(IsLoading ? "Refreshing…" : "Refresh Ledger ↻")
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Pack is not null)
+    {
+        @* CFO Approval Alert Strip (matches VISPL FinSys reference approval toast) *@
+        @if (Pack.PendingApprovalCount > 0)
+        {
+            var pending = Pack.Vouchers.Where(v => v.Status == "PendingApproval").ToList();
+            <section class="admin-panel" style="border-left:4px solid #d97706;background:#fffbeb;margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div>
+                        <strong style="color:#92400e;">⏳ @Pack.PendingApprovalCount Voucher(s) Awaiting Approval (Payments ≥ ₹2,50,000)</strong>
+                        @foreach (var pv in pending.Take(2))
+                        {
+                            <div style="font-size:0.86rem;color:#78350f;margin-top:4px;">
+                                <strong>@pv.VoucherNumber</strong> · @pv.Counterparty · <strong>₹@pv.TotalAmount.ToString("N2")</strong>
+                                <button type="button" class="admin-button primary" style="min-height:26px;padding:0 10px;margin-left:8px;" @onclick="() => DecideAsync(pv.Id, true)">Approve &amp; Post ✓</button>
+                                <button type="button" class="admin-button secondary" style="min-height:26px;padding:0 10px;margin-left:4px;" @onclick="() => DecideAsync(pv.Id, false)">Reject ✕</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+
+        @* 6 Clickable Executive Financial KPI Tiles (FD-01..FD-06) *@
+        <div class="infra-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr));">
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "pnl"'>
+                <small>Revenue YTD</small>
+                <strong>₹@Pack.RevenueYtd.ToString("N0")</strong>
+                <em class="ok">POS + kapson.com · Click for P&amp;L</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "pnl"'>
+                <small>Expenses YTD</small>
+                <strong>₹@Pack.ExpensesYtd.ToString("N0")</strong>
+                <em class="ok">COGS + Payroll + Occupancy</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "pnl"'>
+                <small>Net Profit YTD</small>
+                <strong>₹@Pack.NetProfitYtd.ToString("N0")</strong>
+                <em class="@(Pack.NetProfitYtd >= 0 ? "ok" : "err")">Net Margin: @Pack.NetMarginPercent.ToString("N1")%</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "bs"'>
+                <small>Cash &amp; Bank</small>
+                <strong>₹@Pack.CashAndBankBalance.ToString("N0")</strong>
+                <em class="ok">Click for Balance Sheet</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "tb"'>
+                <small>Trial Balance (Dr = Cr)</small>
+                <strong>₹@Pack.TotalTrialDebit.ToString("N0")</strong>
+                <em class="@(Pack.IsTrialBalanceBalanced ? "ok" : "err")">@(Pack.IsTrialBalanceBalanced ? "Balanced to ₹0.00" : "Out of balance")</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "tcs"'>
+                <small>0.1% TCS Accrued</small>
+                <strong>₹@Pack.TcsAccruedTotal.ToString("N2")</strong>
+                <em class="ok">@Pack.TcsRegister.Count vouchers · Sec 206C(1H)</em>
+            </button>
+        </div>
+
+        <div class="vispl-filter-bar" style="margin-bottom:16px;">
+            <span class="vispl-filter-label">Statements</span>
+            <div class="vispl-pill-group wrap">
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "vouchers" ? "active" : null)" @onclick='() => ActiveTab = "vouchers"'>Vouchers &amp; Approvals (@Pack.Vouchers.Count)</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "tb" ? "active" : null)" @onclick='() => ActiveTab = "tb"'>Trial Balance (@Pack.TrialBalance.Count)</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "pnl" ? "active" : null)" @onclick='() => ActiveTab = "pnl"'>Profit &amp; Loss</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "bs" ? "active" : null)" @onclick='() => ActiveTab = "bs"'>Balance Sheet</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "tcs" ? "active" : null)" @onclick='() => ActiveTab = "tcs"'>TCS Register (@Pack.TcsRegister.Count)</button>
+            </div>
+        </div>
+
+        @* ── TAB 1: VOUCHERS & AUTO 0.1% TCS ───────────────────────────────────── *@
+        @if (ActiveTab == "vouchers")
+        {
+            <section class="admin-panel vispl-navy-card" style="margin-bottom:16px;">
+                <div class="vispl-navy-card-head">
+                    <h2>Post Balanced Double-Entry Voucher</h2>
+                    <span>Payments ≥ ₹2,50,000 Route to CFO Approval</span>
+                </div>
+                <div class="vispl-navy-card-body">
+                    <div class="admin-form-grid">
+                        <label>Voucher Type
+                            <select @bind="VoucherReq.VoucherType">
+                                <option>Payment Voucher</option>
+                                <option>Purchase Invoice (Auto 0.1% TCS)</option>
+                                <option>Journal Voucher</option>
+                                <option>Receipt Voucher</option>
+                                <option>Sales Invoice</option>
+                                <option>Contra Voucher</option>
+                            </select>
+                        </label>
+                        <label>Counterparty / Party Name<input @bind="VoucherReq.Counterparty" placeholder="e.g. Tommy Hilfiger India / Elante Mall" /></label>
+                        <label>Debit Account
+                            <select @bind="VoucherReq.DebitAccountCode">
+                                @foreach (var a in Accounts) { <option value="@a.AccountCode">@a.AccountCode · @a.AccountName</option> }
+                            </select>
+                        </label>
+                        <label>Credit Account
+                            <select @bind="VoucherReq.CreditAccountCode">
+                                @foreach (var a in Accounts) { <option value="@a.AccountCode">@a.AccountCode · @a.AccountName</option> }
+                            </select>
+                        </label>
+                        <label>Base Amount (₹)<input type="number" step="0.01" @bind="VoucherReq.BaseAmount" /></label>
+                        <label>Narration<input @bind="VoucherReq.Narration" placeholder="Voucher description" /></label>
+                        <label class="admin-check span-two"><input type="checkbox" @bind="VoucherReq.ApplyAutoTcs" /><span>Apply Automatic 0.1% TCS (Sec 206C(1H) → Account 1251)</span></label>
+                    </div>
+                    <div class="admin-form-actions admin-form-gap">
+                        <button type="button" class="admin-button gold" @onclick="PostVoucherAsync">Post Voucher to FinSys Ledger →</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="admin-panel">
+                <div class="admin-section-title"><div><span>@Pack.Vouchers.Count</span><h2>Voucher Register</h2></div></div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Voucher No</th><th>Type</th><th>Counterparty</th><th>Accounts</th><th>Base</th><th>Auto TCS</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+                        <tbody>
+                            @foreach (var v in Pack.Vouchers)
+                            {
+                                var vId = v.Id;
+                                <tr>
+                                    <td><strong>@v.VoucherNumber</strong><br /><small style="color:#64748b;">@v.PostedUtc.ToOffset(TimeSpan.FromHours(5.5)).ToString("dd-MMM HH:mm")</small></td>
+                                    <td>@v.VoucherType</td>
+                                    <td>@v.Counterparty</td>
+                                    <td><small>@v.AccountHead</small></td>
+                                    <td>₹@v.BaseAmount.ToString("N2")</td>
+                                    <td>₹@v.TcsAmount.ToString("N2")</td>
+                                    <td><strong>₹@v.TotalAmount.ToString("N2")</strong></td>
+                                    <td><span class="vispl-status-pill @(v.Status == "Posted" ? "ok" : v.Status == "PendingApproval" ? "warn" : "err")">@v.Status</span></td>
+                                    <td>
+                                        @if (v.Status == "PendingApproval")
+                                        {
+                                            <button type="button" class="admin-button primary" style="min-height:26px;padding:0 8px;" @onclick="() => DecideAsync(vId, true)">Approve</button>
+                                        }
+                                        else { <span style="color:#94a3b8;">—</span> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 2: TRIAL BALANCE ─────────────────────────────────────────────── *@
+        @if (ActiveTab == "tb")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Pack.TrialBalance.Count</span><h2>Trial Balance — FY 2026-27</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/trial-balance?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/trial-balance?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Code</th><th>Account Name</th><th>Type</th><th>Group</th><th>Total Debit</th><th>Total Credit</th><th>Closing Debit</th><th>Closing Credit</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Pack.TrialBalance)
+                            {
+                                <tr>
+                                    <td><strong>@r.AccountCode</strong></td>
+                                    <td>@r.AccountName</td>
+                                    <td><span class="vispl-status-pill info">@r.AccountType</span></td>
+                                    <td>@r.AccountGroup</td>
+                                    <td>₹@r.TotalDebit.ToString("N2")</td>
+                                    <td>₹@r.TotalCredit.ToString("N2")</td>
+                                    <td><strong>@(r.ClosingDebit > 0 ? $"₹{r.ClosingDebit:N2}" : "—")</strong></td>
+                                    <td><strong>@(r.ClosingCredit > 0 ? $"₹{r.ClosingCredit:N2}" : "—")</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#edf2f8;font-weight:700;">
+                                <td colspan="6">TOTAL CLOSING TRIAL BALANCE</td>
+                                <td>₹@Pack.TotalTrialDebit.ToString("N2")</td>
+                                <td>₹@Pack.TotalTrialCredit.ToString("N2")</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 3: PROFIT & LOSS ─────────────────────────────────────────────── *@
+        @if (ActiveTab == "pnl")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>P&amp;L</span><h2>Statement of Profit &amp; Loss — FY 2026-27</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/profit-and-loss?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/profit-and-loss?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Section</th><th>Code</th><th>Account Name</th><th>Group</th><th>Amount (₹)</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Pack.ProfitAndLoss)
+                            {
+                                <tr>
+                                    <td><span class="vispl-status-pill @(r.Section == "Revenue" ? "ok" : "warn")">@r.Section</span></td>
+                                    <td><strong>@r.AccountCode</strong></td>
+                                    <td>@r.AccountName</td>
+                                    <td>@r.AccountGroup</td>
+                                    <td><strong>₹@r.Amount.ToString("N2")</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#edf2f8;font-weight:700;">
+                                <td colspan="4">NET PROFIT / (LOSS) YTD (Margin: @Pack.NetMarginPercent.ToString("N1")%)</td>
+                                <td>₹@Pack.NetProfitYtd.ToString("N2")</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 4: BALANCE SHEET ─────────────────────────────────────────────── *@
+        @if (ActiveTab == "bs")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>BS</span><h2>Balance Sheet — FY 2026-27 (Assets = Liabilities + Equity)</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/balance-sheet?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/balance-sheet?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Section</th><th>Code</th><th>Account Name</th><th>Group</th><th>Balance (₹)</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Pack.BalanceSheet)
+                            {
+                                <tr>
+                                    <td><span class="vispl-status-pill @(r.Section == "Asset" ? "info" : r.Section == "Equity" ? "ok" : "warn")">@r.Section</span></td>
+                                    <td><strong>@r.AccountCode</strong></td>
+                                    <td>@r.AccountName</td>
+                                    <td>@r.AccountGroup</td>
+                                    <td><strong>₹@r.Amount.ToString("N2")</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#edf2f8;font-weight:700;">
+                                <td colspan="4">TOTAL ASSETS vs TOTAL LIABILITIES &amp; EQUITY</td>
+                                <td>Assets ₹@Pack.TotalAssets.ToString("N2") · Liab+Eq ₹@Pack.TotalLiabilitiesAndEquity.ToString("N2")</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 5: TCS REGISTER ──────────────────────────────────────────────── *@
+        @if (ActiveTab == "tcs")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Pack.TcsRegister.Count</span><h2>Sec 206C(1H) 0.1% TCS Register</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/tcs-register?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/tcs-register?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>Voucher</th><th>Date</th><th>Counterparty</th><th>Base Amount</th><th>Rate</th><th>TCS Amount</th><th>Total</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var t in Pack.TcsRegister)
+                            {
+                                <tr>
+                                    <td><strong>@t.VoucherNumber</strong></td>
+                                    <td>@t.PostedUtc.ToOffset(TimeSpan.FromHours(5.5)).ToString("dd-MMM-yyyy")</td>
+                                    <td>@t.Counterparty</td>
+                                    <td>₹@t.BaseAmount.ToString("N2")</td>
+                                    <td>@t.TcsRatePercent.ToString("N2")%</td>
+                                    <td><strong>₹@t.TcsAmount.ToString("N2")</strong></td>
+                                    <td>₹@t.TotalAmount.ToString("N2")</td>
+                                    <td><span class="vispl-status-pill ok">@t.Status</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    }
+}
+
+@code {
+    private AccountPortal UserPortal = AccountPortal.Erp;
+    private string ActorName = "Finance Controller";
+    private bool IsAuthorized;
+    private bool IsLoading;
+    private string ActiveTab = "vouchers";
+    private string? Notice;
+    private string NoticeClass = "success";
+
+    private FinSysFinancialPackDto? Pack;
+    private IReadOnlyList<FinSysAccountDto> Accounts = [];
+    private PostFinSysVoucherRequest VoucherReq = new() { BaseAmount = 50_000m };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        ActorName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "Finance Controller";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsAuthorized = UserPortal is AccountPortal.Platform or AccountPortal.Finance or AccountPortal.Director;
+        if (IsAuthorized)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            IsLoading = true;
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var repMgr = scope.ServiceProvider.GetRequiredService<IFinSysReportsManager>();
+            var coreMgr = scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>();
+            Pack = await repMgr.GetFinancialPackAsync("kapson", "FY2026-27");
+            Accounts = (await coreMgr.GetDashboardAsync("kapson")).Accounts;
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+        finally { IsLoading = false; }
+    }
+
+    private async Task PostVoucherAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IFinSysReportsManager>()
+            .PostVoucherAsync(VoucherReq, ActorName, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok)
+        {
+            VoucherReq = new PostFinSysVoucherRequest { BaseAmount = 50_000m };
+            await RefreshAsync();
+        }
+    }
+
+    private async Task DecideAsync(long voucherId, bool approve)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IFinSysReportsManager>()
+            .DecideVoucherApprovalAsync(voucherId, approve, ActorName, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+}

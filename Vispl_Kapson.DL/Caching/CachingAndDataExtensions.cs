@@ -111,6 +111,7 @@ public static class PlatformDataServiceExtensions
         services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysJournalRepository, Enterprise.FinSysJournalRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysCoreRepository, Enterprise.FinSysCoreRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IStorefrontAdminRepository, Enterprise.StorefrontAdminRepository>();
+        services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysReportsRepository, Enterprise.FinSysReportsRepository>();
         services.AddSingleton<Vispl_Kapson.DL.ITF.IDistributedWorkerLock, Enterprise.SqlDistributedWorkerLock>();
         services.AddScoped<Storefront.StorefrontSeeder>();
         services.AddScoped<Enterprise.ErpSeeder>();

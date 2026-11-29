@@ -131,6 +131,20 @@
                     <span>VISPL FinSys (Masters &amp; FIFO)</span>
                 </a>
             }
+            @if (UserPortal is AccountPortal.Finance or AccountPortal.Director)
+            {
+                <a class="vispl-nav-item @(ActiveRoute.Key == "finsys-finance" ? "active" : null)" href="/kapmanage/finsys-finance" @onclick="CloseSidebar">
+                    <span class="vispl-nav-ico">GL</span>
+                    <span>FinSys Reports &amp; Vouchers</span>
+                </a>
+            }
+            @if (UserPortal is AccountPortal.Marketing or AccountPortal.Director or AccountPortal.Operations)
+            {
+                <a class="vispl-nav-item @(ActiveRoute.Key == "storefront-admin" ? "active" : null)" href="/kapmanage/storefront-admin" @onclick="CloseSidebar">
+                    <span class="vispl-nav-ico">EC</span>
+                    <span>kapson.com Storefront Admin</span>
+                </a>
+            }
             @foreach (var item in PortalSectionLinks.Where(s => MatchesNav(s.Label)))
             {
                 var anchor = item.Anchor;
@@ -234,6 +248,7 @@
         new("core", "Core ERP & FinSys",
         [
             new("finsys", "FS", "VISPL FinSys (F1–F3)", "/kapmanage/finsys", "finsys masters items coa fifo stock lots grn transfer excel"),
+            new("finsys-finance", "GL", "FinSys Reports & Vouchers", "/kapmanage/finsys-finance", "trial balance profit loss balance sheet tcs vouchers approvals"),
             new("director", "DI", "Director & Analytics", Routing.Value.ManagementPath("/director"), "executive digital analytics dark stores"),
             new("erp", "ER", "Merchandise & ERP", Routing.Value.ManagementPath("/erp"), "procurement po so grn fifo inventory"),
             new("finance", "FI", "Accounts & Vouchers", Routing.Value.ManagementPath("/finance"), "finance budgets vouchers tcs ledger gl"),
@@ -419,6 +434,7 @@
             "/kapmanage/admin/audit" or "/admin/audit" => new("audit", "Unified Audit Log", "KAPSON ERP › PLATFORM ADMIN › UNIFIED AUDIT LOG", "/kapmanage/admin/audit", AccountPortal.Platform),
             "/kapmanage/admin/infra" or "/admin/infra" => new("infra", "4-DB & Infra", "KAPSON ERP › PLATFORM ADMIN › 4-DB & INFRA HEALTH", "/kapmanage/admin/infra", AccountPortal.Platform),
             "/kapmanage/finsys" or "/kapmanage/finsys/stock" or "/kapmanage/finsys/items" or "/kapmanage/finsys/tx" or "/kapmanage/finsys/masters-inv" or "/kapmanage/finsys/masters-fin" => new("finsys", "VISPL FinSys", "KAPSON ERP › VISPL FINSYS › MASTERS, ITEMS & FIFO STOCK", "/kapmanage/finsys", AccountPortal.Finance),
+            "/kapmanage/finsys-finance" => new("finsys-finance", "FinSys Statements", "KAPSON ERP › VISPL FINSYS › VOUCHERS, TRIAL BALANCE, P&L & BALANCE SHEET", "/kapmanage/finsys-finance", AccountPortal.Finance),
             "/kapmanage/director" => new("director", "Director Analytics", "KAPSON ERP › DIRECTOR › EXECUTIVE ANALYTICS", "/kapmanage/director", AccountPortal.Director),
             "/kapmanage/erp" => new("erp", "Merchandise & ERP", "KAPSON ERP › ERP › PROCUREMENT & INVENTORY", "/kapmanage/erp", AccountPortal.Erp),
             "/kapmanage/finance" => new("finance", "Accounts & FinSys", "KAPSON ERP › FINSYS › ACCOUNTS, FINANCE & BUDGETS", "/kapmanage/finance", AccountPortal.Finance),
