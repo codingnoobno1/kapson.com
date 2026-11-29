@@ -61,7 +61,7 @@ else
                 <button class="admin-button secondary" type="button" disabled="@IsSyncingMasters" @onclick="SyncOrgMastersToHrmsAsync">
                     @(IsSyncingMasters ? "Syncing Masters…" : "Sync Stores, Company & Cost Centres → HRMS ↻")
                 </button>
-                <a class="admin-button gold" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
+                <a class="admin-button gold" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")">Launch HR Web Portal (Single Sign-On) →</a>
             </div>
         }
         else if (RequiredPortal == AccountPortal.Finance)
@@ -1282,6 +1282,13 @@ else
         {
             IsLoadingPortal = false;
             StateHasChanged();
+            return;
+        }
+
+        // Direct SSO handoff to the client-locked VISPL HRMS dashboard (same tab, no intermediate stub).
+        if (RequiredPortal == AccountPortal.Hr)
+        {
+            Navigation.NavigateTo(Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard"), forceLoad: true);
             return;
         }
 

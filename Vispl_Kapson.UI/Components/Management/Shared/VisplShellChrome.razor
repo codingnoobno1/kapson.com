@@ -53,7 +53,9 @@
                         <optgroup label="@grp.Key">
                             @foreach (var p in grp)
                             {
-                                var target = Routing.Value.ManagementPath(p.DefaultPath);
+                                var target = p.Portal == AccountPortal.Hr
+                                    ? Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")
+                                    : Routing.Value.ManagementPath(p.DefaultPath);
                                 <option value="@target">@p.Title</option>
                             }
                         </optgroup>
@@ -239,7 +241,7 @@
         ]),
         new("people", "People & Governance",
         [
-            new("hr", "HR", "HR & Payroll (HRMS)", Routing.Value.ManagementPath("/hr"), "hrms payroll leave attendance recruitment sso"),
+            new("hr", "HR", "HR & Payroll (HRMS)", Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard"), "hrms payroll leave attendance recruitment sso"),
             new("ess", "ES", "Employee Self-Service", Routing.Value.ManagementPath("/ess"), "ess staff payslips leave"),
             new("vendor", "VN", "Vendor / B2B Portal", Routing.Value.ManagementPath("/vendor"), "vendor brand partner b2b"),
             new("assets", "AS", "Fixed Assets", Routing.Value.ManagementPath("/assets"), "assets amc maintenance"),
@@ -386,7 +388,9 @@
         if (string.IsNullOrWhiteSpace(path)) return;
         SidebarOpen = false;
         SelectedSwitcherPath = path;
-        Navigation.NavigateTo(path);
+        var isExternal = path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                         path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        Navigation.NavigateTo(path, forceLoad: isExternal);
     }
 
     private static RouteMeta ResolveRoute(string rawPath)

@@ -17,9 +17,11 @@ public static class PortalLandingResolver
         string? requestedReturnUrl,
         string? requestedTargetPortal,
         TenantChannelPolicyEntity? policy,
-        PortalRoutingOptions routing)
+        PortalRoutingOptions routing,
+        string tenantKey = "kapson")
     {
         var basePath = routing.ManagementBasePath.TrimEnd('/');
+        var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
 
         if (!string.IsNullOrWhiteSpace(requestedReturnUrl) &&
             requestedReturnUrl.StartsWith("/", StringComparison.Ordinal) &&
@@ -37,21 +39,30 @@ public static class PortalLandingResolver
             var isEnabled = policy is null || PlatformIdentityExtensions.IsPortalEnabled(policy, chosenPortal);
             if (canAccessChosen && isEnabled)
             {
-                return ResolvePortalDefaultPath(chosenPortal, routing);
+                return ResolvePortalDefaultPath(chosenPortal, routing, cleanTenant);
             }
 
             return userPortal == AccountPortal.Platform
                 ? basePath
-                : $"{ResolvePortalDefaultPath(userPortal, routing)}?notice=routed_home";
+                : $"{ResolvePortalDefaultPath(userPortal, routing, cleanTenant)}?notice=routed_home";
         }
 
         return userPortal == AccountPortal.Platform
             ? basePath
-            : ResolvePortalDefaultPath(userPortal, routing);
+            : ResolvePortalDefaultPath(userPortal, routing, cleanTenant);
     }
 
-    public static string ResolvePortalDefaultPath(AccountPortal portal, PortalRoutingOptions routing)
+    public static string ResolvePortalDefaultPath(
+        AccountPortal portal,
+        PortalRoutingOptions routing,
+        string tenantKey = "kapson")
     {
+        if (portal == AccountPortal.Hr)
+        {
+            var cleanTenant = string.IsNullOrWhiteSpace(tenantKey) ? "kapson" : tenantKey.Trim().ToLowerInvariant();
+            return routing.ResolveHrmsSsoUrl(cleanTenant, $"/hr/{cleanTenant}/dashboard");
+        }
+
         var descriptor = PortalRegistry.All.FirstOrDefault(p => p.Portal == portal);
         return descriptor is not null
             ? routing.ManagementPath(descriptor.DefaultPath)

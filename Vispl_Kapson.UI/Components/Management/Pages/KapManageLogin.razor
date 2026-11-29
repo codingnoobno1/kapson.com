@@ -249,6 +249,10 @@
 
     private string ResolveOwnPortalHref()
     {
+        if (SignedInPortal == AccountPortal.Hr)
+        {
+            return Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard");
+        }
         var desc = PortalRegistry.All.FirstOrDefault(p => p.Portal == SignedInPortal);
         return desc is not null ? Routing.Value.ManagementPath(desc.DefaultPath) : Routing.Value.ManagementPath();
     }

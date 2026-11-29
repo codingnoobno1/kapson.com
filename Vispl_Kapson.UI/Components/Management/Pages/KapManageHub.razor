@@ -229,6 +229,11 @@ else
     private void JumpToSelectedPortal()
     {
         if (string.IsNullOrWhiteSpace(QuickJumpPortalPath)) return;
+        if (string.Equals(QuickJumpPortalPath.Trim(), "/hr", StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard"), forceLoad: true);
+            return;
+        }
         Navigation.NavigateTo(Routing.Value.ManagementPath(QuickJumpPortalPath));
     }
 
@@ -263,5 +268,7 @@ else
     }
 
     private string ResolveHref(PortalDescriptor portal) =>
-        Routing.Value.ManagementPath(portal.DefaultPath);
+        portal.Portal == AccountPortal.Hr
+            ? Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")
+            : Routing.Value.ManagementPath(portal.DefaultPath);
 }

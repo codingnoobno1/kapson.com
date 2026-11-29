@@ -154,5 +154,11 @@ public sealed class EnterprisePhase5HardeningTests
         // 7. Safe deep-link returnUrl honored; open redirect //evil.example rejected
         Assert.Equal("/kapmanage/admin/infra", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, "/kapmanage/admin/infra", "Finance", policy, routing));
         Assert.Equal("/kapmanage/finance", PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Finance, "//evil.example/steal", "auto", policy, routing));
+
+        // 8. HR user lands directly on VISPL HRMS SSO dashboard (same-tab handoff, skipping stub)
+        var hrPolicy = new TenantChannelPolicyEntity { TenantKey = "kapson", IsActive = true, HrPortalEnabled = true };
+        var expectedHrSso = routing.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard");
+        Assert.Equal(expectedHrSso, PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Hr, null, "auto", hrPolicy, routing, "kapson"));
+        Assert.Equal(expectedHrSso, PortalLandingResolver.ResolvePostLoginRedirect(AccountPortal.Platform, null, "Hr", hrPolicy, routing, "kapson"));
     }
 }

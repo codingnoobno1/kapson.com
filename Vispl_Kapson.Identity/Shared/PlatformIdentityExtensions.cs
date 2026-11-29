@@ -370,7 +370,8 @@ public static class PlatformIdentityExtensions
                 returnUrl,
                 targetPortal,
                 policy,
-                routingOpts.Value);
+                routingOpts.Value,
+                user.TenantKey ?? "kapson");
 
             return Results.Redirect(destination);
         }).AllowAnonymous();
