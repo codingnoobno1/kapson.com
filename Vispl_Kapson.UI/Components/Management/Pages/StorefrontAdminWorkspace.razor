@@ -1,0 +1,410 @@
+@page "/kapmanage/storefront-admin"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>kapson.com Storefront Admin | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head">
+            <h2>Workspace Access</h2>
+            <span>Restricted</span>
+        </div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for kapson.com Storefront Admin</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Your account role (<strong>@UserPortal</strong>) does not have access to online storefront channel controls.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">EC</div>
+            <div>
+                <span class="admin-kicker">KAPSON.COM · DIGITAL MERCHANDISING &amp; CHANNEL CONTROL</span>
+                <h1>kapson.com Storefront Admin</h1>
+                <p>Control which stores appear on kapson.com, which brands each store displays, per-store FIFO availability &amp; safety buffers, and chain-wide or KAPSONS NOW store-specific pricing &amp; promos.</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">Backed by VISPL FinSys FIFO Stock</span>
+                    <span class="vispl-meta-pill green">● Warehouses Excluded Automatically</span>
+                    <span class="vispl-meta-pill amber">PM-04 Caps: Core ≤ 15% · Fashion ≤ 45%</span>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="admin-button secondary" href="/" target="_blank">Preview kapson.com ↗</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync" disabled="@IsLoading">
+                @(IsLoading ? "Refreshing…" : "Refresh Live Data ↻")
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Data is not null)
+    {
+        <div class="infra-kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "stores"'>
+                <small>Online-Enabled Stores</small>
+                <strong>@Data.OnlineEnabledStoreCount / @Data.StoreChannels.Count</strong>
+                <em class="ok">Independent of ERP IsActive</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "stores"'>
+                <small>KAPSONS NOW 30-Min Hubs</small>
+                <strong>@Data.KapsonsNowHubCount</strong>
+                <em class="ok">Quick-commerce ready</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "availability"'>
+                <small>Live Online SKUs</small>
+                <strong>@Data.PublishedOnlineSkuCount</strong>
+                <em class="ok">OnHand − Reserved − Buffer &gt; 0</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "pricing"'>
+                <small>Store / KAPSONS NOW Prices</small>
+                <strong>@Data.StoreSpecificPriceCount</strong>
+                <em class="ok">Store-specific markdown rules</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => ActiveTab = "pricing"'>
+                <small>Active Online Promos</small>
+                <strong>@Data.ActiveOnlinePromoCount</strong>
+                <em class="ok">Live from CRM Campaigns</em>
+            </button>
+        </div>
+
+        <div class="vispl-filter-bar" style="margin-bottom:16px;">
+            <span class="vispl-filter-label">Control</span>
+            <div class="vispl-pill-group wrap">
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "stores" ? "active" : null)" @onclick='() => ActiveTab = "stores"'>1. Store Online Visibility</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "matrix" ? "active" : null)" @onclick='() => ActiveTab = "matrix"'>2. Store × Brand Matrix</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "availability" ? "active" : null)" @onclick='() => ActiveTab = "availability"'>3. Per-Store Stock &amp; Safety Buffers</button>
+                <button type="button" class="vispl-pill-btn @(ActiveTab == "pricing" ? "active" : null)" @onclick='() => ActiveTab = "pricing"'>4. Online / KAPSONS NOW Pricing &amp; Promos</button>
+            </div>
+        </div>
+
+        @* ── TAB 1: STORE ONLINE VISIBILITY ────────────────────────────────────── *@
+        @if (ActiveTab == "stores")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.StoreChannels.Count</span><h2>Store Online Visibility &amp; Fulfilment Rules (Warehouses Excluded)</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-channels?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-channels?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Store</th><th>Type</th><th>ERP Status</th><th>Show on kapson.com</th>
+                                <th>Click &amp; Collect</th><th>KAPSONS NOW (30-Min)</th><th>Serviceable Pincodes</th><th>Cutoff</th><th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Data.StoreChannels)
+                            {
+                                var store = s;
+                                <tr>
+                                    <td><strong>@store.LocationCode</strong><br /><small style="color:#64748b;">@store.LocationName · @store.City</small></td>
+                                    <td><span class="vispl-status-pill @(store.LocationType == "DarkStore" ? "warn" : "info")">@store.LocationType</span></td>
+                                    <td><span class="vispl-status-pill @(store.ErpIsActive ? "ok" : "err")">@(store.ErpIsActive ? "Active" : "Inactive")</span></td>
+                                    <td><input type="checkbox" @bind="store.ShowOnWebsite" /> @(store.ShowOnWebsite ? "Visible" : "Hidden")</td>
+                                    <td><input type="checkbox" @bind="store.AllowClickAndCollect" /></td>
+                                    <td><input type="checkbox" @bind="store.AllowKapsonsNow" /></td>
+                                    <td><input style="min-width:170px;" @bind="store.ServiceablePincodes" /></td>
+                                    <td><input style="width:76px;" @bind="store.CutoffTime" /></td>
+                                    <td><button type="button" class="admin-button primary" style="min-height:28px;padding:0 10px;" @onclick="() => SaveStoreChannelAsync(store)">Save</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 2: STORE x BRAND MATRIX ──────────────────────────────────────── *@
+        @if (ActiveTab == "matrix")
+        {
+            var brands = Data.StoreBrandMatrix
+                .Select(m => (m.BrandCode, m.BrandName))
+                .Distinct()
+                .OrderBy(b => b.BrandName)
+                .ToList();
+
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.StoreChannels.Count × @brands.Count</span><h2>Store × Brand Publishing Matrix (Click Any Cell to Toggle)</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-matrix?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-matrix?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Store</th>
+                                @foreach (var b in brands)
+                                {
+                                    <th>@b.BrandName<br /><small style="color:#64748b;">@b.BrandCode</small></th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Data.StoreChannels)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@s.LocationCode</strong>
+                                        @if (!s.ShowOnWebsite) { <span class="vispl-status-pill err" style="margin-left:4px;">Store Off</span> }
+                                        <br /><small style="color:#64748b;">@s.City</small>
+                                    </td>
+                                    @foreach (var b in brands)
+                                    {
+                                        var cell = Data.StoreBrandMatrix.FirstOrDefault(m => m.LocationCode == s.LocationCode && m.BrandCode == b.BrandCode);
+                                        var enabled = cell?.IsEnabledOnline ?? true;
+                                        var skus = cell?.LiveInStockSkuCount ?? 0;
+                                        var units = cell?.TotalOnHandUnits ?? 0;
+                                        var locCode = s.LocationCode;
+                                        var brandCode = b.BrandCode;
+                                        <td>
+                                            <button type="button"
+                                                    class="vispl-pill-btn @(enabled ? "active" : null)"
+                                                    style="width:100%;justify-content:center;flex-direction:column;gap:2px;padding:6px 8px;"
+                                                    @onclick="() => ToggleStoreBrandAsync(locCode, brandCode, !enabled)">
+                                                <span>@(enabled ? "✓ Shown" : "✕ Hidden")</span>
+                                                <small style="opacity:0.85;font-size:0.7rem;">@skus SKU · @units pcs</small>
+                                            </button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 3: PER-STORE STOCK & SAFETY BUFFERS ──────────────────────────── *@
+        @if (ActiveTab == "availability")
+        {
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.StoreSkuAvailability.Count</span><h2>Per-Store FIFO Stock, Safety Buffers &amp; Online Availability</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-availability?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-availability?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Store</th><th>SKU / Item</th><th>On Hand</th><th>Reserved</th>
+                                <th>Safety Buffer</th><th>Hide at Store</th><th>Live Online Qty</th>
+                                <th>MRP / Online Price</th><th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Data.StoreSkuAvailability)
+                            {
+                                var row = r;
+                                <tr>
+                                    <td><strong>@row.LocationCode</strong><br /><small style="color:#64748b;">@row.LocationName</small></td>
+                                    <td><strong>@row.SkuCode</strong><br /><small style="color:#64748b;">@row.ItemName (@row.BrandCode · @row.Classification)</small></td>
+                                    <td><strong>@row.FinSysOnHandQty</strong></td>
+                                    <td>@row.FinSysReservedQty</td>
+                                    <td><input type="number" min="0" max="20" style="width:68px;" @bind="row.SafetyBufferQty" /></td>
+                                    <td><input type="checkbox" @bind="row.IsHiddenAtStore" /></td>
+                                    <td><span class="vispl-status-pill @(row.ComputedOnlineQty > 0 ? "ok" : "err")">@(row.ComputedOnlineQty > 0 ? $"{row.ComputedOnlineQty} live" : "Out of Stock")</span></td>
+                                    <td>₹@row.FinSysMrp.ToString("N0") → <strong>₹@row.EffectiveOnlinePrice.ToString("N0")</strong><br /><small style="color:#64748b;">@row.PriceSource</small></td>
+                                    <td><button type="button" class="admin-button primary" style="min-height:28px;padding:0 10px;" @onclick="() => SaveSkuRuleAsync(row)">Save</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @* ── TAB 4: ONLINE / KAPSONS NOW PRICING & LIVE CRM PROMOS ────────────── *@
+        @if (ActiveTab == "pricing")
+        {
+            <div class="vispl-workspace-split equal" style="margin-bottom:16px;">
+                <section class="admin-panel vispl-navy-card">
+                    <div class="vispl-navy-card-head">
+                        <h2>Set Online / KAPSONS NOW Selling Price</h2>
+                        <span>MRP Ceiling + PM-04 Caps Enforced</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div class="admin-form-grid">
+                            <label class="span-two">SKU
+                                <select @bind="PriceEditor.SkuCode">
+                                    @foreach (var sku in AllSkus)
+                                    {
+                                        <option value="@sku.SkuCode">@sku.SkuCode — @sku.ItemName (@sku.Classification · MRP ₹@sku.Mrp.ToString("N0"))</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>Scope (Chain-Wide or Store / KAPSONS NOW)
+                                <select @bind="PriceEditor.LocationCode">
+                                    <option value="">Chain-Wide Online Default</option>
+                                    @foreach (var s in Data.StoreChannels)
+                                    {
+                                        <option value="@s.LocationCode">@s.LocationCode · @s.LocationName @(s.AllowKapsonsNow ? "(KAPSONS NOW)" : "")</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>Online Selling Price (₹)<input type="number" step="1" @bind="PriceEditor.OnlineSellingPrice" /></label>
+                            <label>Effective From<input type="date" @bind="PriceEditor.EffectiveFrom" /></label>
+                            <label>Effective To<input type="date" @bind="PriceEditor.EffectiveTo" /></label>
+                        </div>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button type="button" class="admin-button gold" @onclick="SavePriceRuleAsync">Save Online Price Rule →</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="admin-panel">
+                    <div class="admin-section-title"><div><span>@Data.ActiveCampaigns.Count</span><h2>Active CRM Campaigns &amp; Promo Codes (Live on Checkout)</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Code</th><th>Campaign</th><th>Promo</th><th>Class · Disc</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in Data.ActiveCampaigns)
+                                {
+                                    <tr>
+                                        <td><strong>@c.CampaignCode</strong></td>
+                                        <td>@c.Name<br /><small style="color:#64748b;">@c.Channel</small></td>
+                                        <td><span class="vispl-meta-pill navy">@c.PromoCode</span></td>
+                                        <td>@c.Classification · <strong>@c.DiscountPercent%</strong></td>
+                                        <td><span class="vispl-status-pill @(c.IsActive ? "ok" : "err")">@(c.IsActive ? "Live" : "Paused")</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div><span>@Data.PriceRules.Count</span><h2>Configured Online &amp; KAPSONS NOW Price Rules</h2></div>
+                    <div style="display:flex;gap:8px;">
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-pricing?format=xlsx">Excel (.xlsx)</a>
+                        <a class="admin-button secondary" href="/api/erp/finsys/export/storefront-pricing?format=csv">CSV</a>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>SKU / Item</th><th>Class</th><th>Scope / Store</th><th>FinSys MRP</th><th>Online Price</th><th>Markdown %</th><th>Window</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in Data.PriceRules)
+                            {
+                                <tr>
+                                    <td><strong>@p.SkuCode</strong><br /><small style="color:#64748b;">@p.ItemName</small></td>
+                                    <td><span class="vispl-status-pill @(p.Classification == "Core" ? "info" : "ok")">@p.Classification</span></td>
+                                    <td><span class="vispl-status-pill @(string.IsNullOrWhiteSpace(p.LocationCode) ? "info" : "warn")">@(string.IsNullOrWhiteSpace(p.LocationCode) ? "Chain-Wide" : p.LocationCode)</span></td>
+                                    <td>₹@p.FinSysMrp.ToString("N0")</td>
+                                    <td><strong>₹@p.OnlineSellingPrice.ToString("N0")</strong></td>
+                                    <td>@p.DiscountPercent.ToString("N1")%</td>
+                                    <td>@p.EffectiveFrom.ToString("dd-MMM") → @p.EffectiveTo.ToString("dd-MMM")</td>
+                                    <td><span class="vispl-status-pill @(p.IsActive ? "ok" : "err")">@(p.IsActive ? "Active" : "Off")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    }
+}
+
+@code {
+    private AccountPortal UserPortal = AccountPortal.Erp;
+    private bool IsAuthorized;
+    private bool IsLoading;
+    private string ActiveTab = "stores";
+    private string? Notice;
+    private string NoticeClass = "success";
+
+    private StorefrontAdminDashboardDto? Data;
+    private IReadOnlyList<FinSysItemDto> AllSkus = [];
+    private OnlinePriceRuleDto PriceEditor = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsAuthorized = UserPortal is AccountPortal.Platform or AccountPortal.Marketing or AccountPortal.Director or AccountPortal.Operations;
+        if (IsAuthorized)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            IsLoading = true;
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var ecomMgr = scope.ServiceProvider.GetRequiredService<IStorefrontAdminManager>();
+            var finMgr = scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>();
+            Data = await ecomMgr.GetDashboardAsync("kapson");
+            AllSkus = (await finMgr.GetDashboardAsync("kapson")).Items;
+            if (string.IsNullOrWhiteSpace(PriceEditor.SkuCode) && AllSkus.Count > 0)
+            {
+                PriceEditor.SkuCode = AllSkus[0].SkuCode;
+                PriceEditor.OnlineSellingPrice = AllSkus[0].SellingPrice;
+            }
+        }
+        catch (Exception ex) { NoticeClass = "error"; Notice = ex.Message; }
+        finally { IsLoading = false; }
+    }
+
+    private async Task SaveStoreChannelAsync(StoreChannelConfigDto dto)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IStorefrontAdminManager>().SaveStoreChannelConfigAsync(dto, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+
+    private async Task ToggleStoreBrandAsync(string locCode, string brandCode, bool nextEnabled)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IStorefrontAdminManager>().ToggleStoreBrandAsync(locCode, brandCode, nextEnabled, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+
+    private async Task SaveSkuRuleAsync(StoreSkuOnlineRuleDto row)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IStorefrontAdminManager>()
+            .SaveStoreSkuRuleAsync(row.LocationCode, row.SkuCode, row.PublishOnWebsite, row.IsHiddenAtStore, row.SafetyBufferQty, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+
+    private async Task SavePriceRuleAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IStorefrontAdminManager>().SaveOnlinePriceRuleAsync(PriceEditor, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+}

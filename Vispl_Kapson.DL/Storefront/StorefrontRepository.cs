@@ -29,7 +29,8 @@ public interface IStorefrontService
 public sealed class StorefrontRepository(
     StorefrontDbContext db,
     IAppCache cache,
-    IStockHoldStore stockHolds) : IStorefrontRepository
+    IStockHoldStore stockHolds,
+    IStorefrontAdminRepository? storefrontAdmin = null) : IStorefrontRepository
 {
     public async Task<IReadOnlyList<BrandStorefrontDto>> GetPublishedBrandsAsync(string tenantKey = "kapson", CancellationToken ct = default)
     {
@@ -434,8 +435,18 @@ public sealed class StorefrontRepository(
             return (null, "No valid items in bag.");
 
         decimal discount = 0;
-        if (string.Equals(request.PromoCode?.Trim(), "KAPSON10", StringComparison.OrdinalIgnoreCase))
-            discount = Math.Round(subtotal * 0.10m, 0);
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            if (storefrontAdmin is not null)
+            {
+                var promo = await storefrontAdmin.ResolvePromoDiscountAsync(request.PromoCode, subtotal, ct);
+                if (promo.Matched) discount = promo.DiscountAmount;
+            }
+            else if (string.Equals(request.PromoCode.Trim(), "KAPSON10", StringComparison.OrdinalIgnoreCase))
+            {
+                discount = Math.Round(subtotal * 0.10m, 0);
+            }
+        }
 
         var shipping = string.Equals(request.FulfillmentType, "StorePickup", StringComparison.OrdinalIgnoreCase) || subtotal >= 4999m
             ? 0m

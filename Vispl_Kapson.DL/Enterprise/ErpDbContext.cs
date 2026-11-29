@@ -310,6 +310,12 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
     public DbSet<FinSysStockLotEntity> FinSysStockLots => Set<FinSysStockLotEntity>();
     public DbSet<FinSysStockMovementEntity> FinSysStockMovements => Set<FinSysStockMovementEntity>();
 
+    // Phase 1 Step 3 — Dedicated kapson.com Storefront Admin Controls ([ecom] schema)
+    public DbSet<StoreChannelConfigEntity> StoreChannelConfigs => Set<StoreChannelConfigEntity>();
+    public DbSet<StoreBrandOnlineRuleEntity> StoreBrandOnlineRules => Set<StoreBrandOnlineRuleEntity>();
+    public DbSet<StoreSkuOnlineRuleEntity> StoreSkuOnlineRules => Set<StoreSkuOnlineRuleEntity>();
+    public DbSet<OnlinePriceRuleEntity> OnlinePriceRules => Set<OnlinePriceRuleEntity>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.Entity<ErpCompanyEntity>(e =>
@@ -566,6 +572,44 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
             e.Property(x => x.UnitCost).HasPrecision(18, 2);
             e.Property(x => x.Mrp).HasPrecision(18, 2);
         });
+
+        builder.Entity<StoreChannelConfigEntity>(e =>
+        {
+            e.ToTable("StoreChannelConfigs", "ecom"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ServiceablePincodes).HasMaxLength(300).IsRequired();
+            e.Property(x => x.CutoffTime).HasMaxLength(20).IsRequired();
+        });
+
+        builder.Entity<StoreBrandOnlineRuleEntity>(e =>
+        {
+            e.ToTable("StoreBrandOnlineRules", "ecom"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode, x.BrandCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.BrandCode).HasMaxLength(30).IsRequired();
+        });
+
+        builder.Entity<StoreSkuOnlineRuleEntity>(e =>
+        {
+            e.ToTable("StoreSkuOnlineRules", "ecom"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.LocationCode, x.SkuCode }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+        });
+
+        builder.Entity<OnlinePriceRuleEntity>(e =>
+        {
+            e.ToTable("OnlinePriceRules", "ecom"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.SkuCode, x.LocationCode });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.LocationCode).HasMaxLength(40);
+            e.Property(x => x.OnlineSellingPrice).HasPrecision(18, 2);
+        });
     }
 }
 
@@ -776,6 +820,54 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
         }
 
         await SeedFinSysCoreAsync(now, ct);
+        await SeedStorefrontAdminAsync(now, ct);
+    }
+
+    private async Task SeedStorefrontAdminAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await db.StoreChannelConfigs.AnyAsync(ct))
+        {
+            db.StoreChannelConfigs.AddRange(
+                new StoreChannelConfigEntity { LocationCode = "STR-CHD-01", ShowOnWebsite = true, AllowClickAndCollect = true, AllowKapsonsNow = false, ServiceablePincodes = "160017,160018,160019,160022", CutoffTime = "20:00", DisplayOrder = 1, UpdatedUtc = now },
+                new StoreChannelConfigEntity { LocationCode = "STR-CHD-02", ShowOnWebsite = true, AllowClickAndCollect = true, AllowKapsonsNow = true, ServiceablePincodes = "160002,160003,160020,160036", CutoffTime = "21:30", DisplayOrder = 2, UpdatedUtc = now },
+                new StoreChannelConfigEntity { LocationCode = "STR-LDH-01", ShowOnWebsite = true, AllowClickAndCollect = true, AllowKapsonsNow = false, ServiceablePincodes = "141001,141002,141008", CutoffTime = "20:00", DisplayOrder = 3, UpdatedUtc = now },
+                new StoreChannelConfigEntity { LocationCode = "STR-ASR-01", ShowOnWebsite = true, AllowClickAndCollect = true, AllowKapsonsNow = false, ServiceablePincodes = "143001,143006", CutoffTime = "19:30", DisplayOrder = 4, UpdatedUtc = now },
+                new StoreChannelConfigEntity { LocationCode = "STR-DEL-DS1", ShowOnWebsite = true, AllowClickAndCollect = true, AllowKapsonsNow = true, ServiceablePincodes = "110048,110017,110019,110024", CutoffTime = "22:30", DisplayOrder = 5, UpdatedUtc = now }
+            );
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.StoreBrandOnlineRules.AnyAsync(ct))
+        {
+            var storeCodes = new[] { "STR-CHD-01", "STR-CHD-02", "STR-LDH-01", "STR-ASR-01", "STR-DEL-DS1" };
+            var brandCodes = new[] { "TH-US", "CK-US", "LV-US", "PM-DE", "KM-IN", "KW-IN", "KK-IN" };
+            var rules = new List<StoreBrandOnlineRuleEntity>();
+            foreach (var st in storeCodes)
+            {
+                foreach (var br in brandCodes)
+                {
+                    // Realistic curation: South Delhi KAPSONS NOW focuses on TH/CK/LV/PM + Kap Men; Amritsar hides CK online
+                    var enabled = !(st == "STR-ASR-01" && br == "CK-US") && !(st == "STR-DEL-DS1" && br == "KK-IN");
+                    rules.Add(new StoreBrandOnlineRuleEntity { LocationCode = st, BrandCode = br, IsEnabledOnline = enabled, UpdatedUtc = now });
+                }
+            }
+            db.StoreBrandOnlineRules.AddRange(rules);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.OnlinePriceRules.AnyAsync(ct))
+        {
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            db.OnlinePriceRules.AddRange(
+                // Chain-wide online markdown on Fashion item (25% off, within 45% Fashion cap)
+                new OnlinePriceRuleEntity { SkuCode = "KPS-CK-10003-BLK-M", LocationCode = null, OnlineSellingPrice = 3499m, EffectiveFrom = today.AddDays(-5), EffectiveTo = today.AddDays(30), IsActive = true, UpdatedUtc = now },
+                // Store-specific KAPSONS NOW South Delhi drop price on Puma Sneaker (17% off, within 45% Fashion cap)
+                new OnlinePriceRuleEntity { SkuCode = "KPS-PM-10005-BLK-UK8", LocationCode = "STR-DEL-DS1", OnlineSellingPrice = 7499m, EffectiveFrom = today.AddDays(-2), EffectiveTo = today.AddDays(15), IsActive = true, UpdatedUtc = now },
+                // Chain-wide Core privilege price (10% off, within 15% Core cap)
+                new OnlinePriceRuleEntity { SkuCode = "KPS-TH-10001-NVY-M", LocationCode = null, OnlineSellingPrice = 5849m, EffectiveFrom = today.AddDays(-1), EffectiveTo = today.AddDays(45), IsActive = true, UpdatedUtc = now }
+            );
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task SeedFinSysCoreAsync(DateTimeOffset now, CancellationToken ct)
@@ -914,6 +1006,7 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'comp') EXEC('CREATE SCHEMA [comp]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'prod') EXEC('CREATE SCHEMA [prod]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'inv') EXEC('CREATE SCHEMA [inv]');
+            IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'ecom') EXEC('CREATE SCHEMA [ecom]');
 
             IF OBJECT_ID('vm.PspdAllocations', 'U') IS NULL
                 CREATE TABLE [vm].[PspdAllocations] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [StoreCode] nvarchar(40) NOT NULL, [StoreName] nvarchar(140) NOT NULL, [BrandSlug] nvarchar(60) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [Category] nvarchar(80) NOT NULL, [FloorSqFt] decimal(18,2) NOT NULL, [DailyProfitInr] decimal(18,2) NOT NULL, [UpdatedUtc] datetimeoffset NOT NULL);
@@ -1172,6 +1265,67 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                 );
                 CREATE INDEX [IX_StockMovements_Tenant_Created] ON [inv].[StockMovements] ([TenantKey], [CreatedUtc]);
                 CREATE INDEX [IX_StockMovements_Tenant_Loc_Sku] ON [inv].[StockMovements] ([TenantKey], [LocationCode], [SkuCode]);
+            END;
+
+            IF OBJECT_ID('ecom.StoreChannelConfigs', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [ecom].[StoreChannelConfigs] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [ShowOnWebsite] bit NOT NULL,
+                    [AllowClickAndCollect] bit NOT NULL,
+                    [AllowKapsonsNow] bit NOT NULL,
+                    [ServiceablePincodes] nvarchar(300) NOT NULL,
+                    [CutoffTime] nvarchar(20) NOT NULL,
+                    [DisplayOrder] int NOT NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_StoreChannelConfigs_Tenant_Loc] ON [ecom].[StoreChannelConfigs] ([TenantKey], [LocationCode]);
+            END;
+
+            IF OBJECT_ID('ecom.StoreBrandOnlineRules', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [ecom].[StoreBrandOnlineRules] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [BrandCode] nvarchar(30) NOT NULL,
+                    [IsEnabledOnline] bit NOT NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_StoreBrandOnlineRules_Unique] ON [ecom].[StoreBrandOnlineRules] ([TenantKey], [LocationCode], [BrandCode]);
+            END;
+
+            IF OBJECT_ID('ecom.StoreSkuOnlineRules', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [ecom].[StoreSkuOnlineRules] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [LocationCode] nvarchar(40) NOT NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [PublishOnWebsite] bit NOT NULL,
+                    [IsHiddenAtStore] bit NOT NULL,
+                    [SafetyBufferQty] int NOT NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_StoreSkuOnlineRules_Unique] ON [ecom].[StoreSkuOnlineRules] ([TenantKey], [LocationCode], [SkuCode]);
+            END;
+
+            IF OBJECT_ID('ecom.OnlinePriceRules', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [ecom].[OnlinePriceRules] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [LocationCode] nvarchar(40) NULL,
+                    [OnlineSellingPrice] decimal(18,2) NOT NULL,
+                    [EffectiveFrom] date NOT NULL,
+                    [EffectiveTo] date NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE INDEX [IX_OnlinePriceRules_Tenant_Sku_Loc] ON [ecom].[OnlinePriceRules] ([TenantKey], [SkuCode], [LocationCode]);
             END;
             """;
 

@@ -10,6 +10,7 @@ namespace Vispl_Kapson.Api.Controllers;
 [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
 public sealed class FinSysExcelController(
     IFinSysCoreManager finSysCore,
+    IStorefrontAdminManager storefrontAdmin,
     IExcelWorkbookService excel) : ControllerBase
 {
     [HttpGet("export/{reportKey}")]
@@ -22,6 +23,37 @@ public sealed class FinSysExcelController(
     {
         var tenant = User.FindFirst("tenant_key")?.Value ?? "kapson";
         var actor = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "Enterprise User";
+
+        if (reportKey.StartsWith("storefront-", StringComparison.OrdinalIgnoreCase))
+        {
+            var ecom = await storefrontAdmin.GetDashboardAsync(tenant, ct);
+            ExcelSheetRequest ecomSheet = reportKey.Trim().ToLowerInvariant() switch
+            {
+                "storefront-channels" => new ExcelSheetRequest(
+                    "Store Online Visibility", "kapson.com Admin — Store Visibility & KAPSONS NOW Config", actor,
+                    [new("Location Code"), new("Store Name"), new("Type"), new("City"), new("ERP Active"), new("Show On Website"), new("Click & Collect"), new("KAPSONS NOW"), new("Pincodes"), new("Cutoff")],
+                    ecom.StoreChannels.Select(s => (IReadOnlyList<object?>)[s.LocationCode, s.LocationName, s.LocationType, s.City, s.ErpIsActive ? "Yes" : "No", s.ShowOnWebsite ? "Yes" : "No", s.AllowClickAndCollect ? "Yes" : "No", s.AllowKapsonsNow ? "Yes" : "No", s.ServiceablePincodes, s.CutoffTime]).ToList()),
+                "storefront-matrix" => new ExcelSheetRequest(
+                    "Store x Brand Matrix", "kapson.com Admin — Store × Brand Publishing Matrix", actor,
+                    [new("Location Code"), new("Brand Code"), new("Brand Name"), new("Visible Online"), new("In-Stock SKUs", true), new("On-Hand Units", true)],
+                    ecom.StoreBrandMatrix.Select(m => (IReadOnlyList<object?>)[m.LocationCode, m.BrandCode, m.BrandName, m.IsEnabledOnline ? "Yes" : "No", m.LiveInStockSkuCount, m.TotalOnHandUnits]).ToList()),
+                "storefront-pricing" => new ExcelSheetRequest(
+                    "Online Pricing Rules", "kapson.com Admin — Online & KAPSONS NOW Price Rules", actor,
+                    [new("SKU Code"), new("Item Name"), new("Brand"), new("Class"), new("Scope / Store"), new("FinSys MRP", true, true), new("Online Price", true, true), new("Discount %", true), new("Effective From"), new("Effective To"), new("Active")],
+                    ecom.PriceRules.Select(p => (IReadOnlyList<object?>)[p.SkuCode, p.ItemName, p.BrandCode, p.Classification, string.IsNullOrWhiteSpace(p.LocationCode) ? "Chain-Wide" : p.LocationCode, p.FinSysMrp, p.OnlineSellingPrice, p.DiscountPercent, p.EffectiveFrom, p.EffectiveTo, p.IsActive ? "Yes" : "No"]).ToList()),
+                _ => new ExcelSheetRequest(
+                    "Per-Store Online Stock", "kapson.com Admin — Per-Store Item Availability & Safety Buffers", actor,
+                    [new("Location"), new("SKU"), new("Item Name"), new("Brand"), new("Class"), new("On Hand", true), new("Reserved", true), new("Safety Buffer", true), new("Online Qty", true), new("MRP", true, true), new("Effective Online Price", true, true), new("Price Source")],
+                    ecom.StoreSkuAvailability.Select(a => (IReadOnlyList<object?>)[a.LocationCode, a.SkuCode, a.ItemName, a.BrandCode, a.Classification, a.FinSysOnHandQty, a.FinSysReservedQty, a.SafetyBufferQty, a.ComputedOnlineQty, a.FinSysMrp, a.EffectiveOnlinePrice, a.PriceSource]).ToList(),
+                    IncludeTotalsRow: true)
+            };
+
+            var ecomCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+            var ecomBytes = ecomCsv ? excel.BuildCsv(ecomSheet) : excel.BuildXlsx(ecomSheet);
+            return File(ecomBytes, ecomCsv ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"kapsons-{reportKey.ToLowerInvariant()}-{DateTime.UtcNow:yyyyMMdd}.{(ecomCsv ? "csv" : "xlsx")}");
+        }
+
         var data = await finSysCore.GetDashboardAsync(tenant, ct);
 
         ExcelSheetRequest sheet = reportKey.Trim().ToLowerInvariant() switch

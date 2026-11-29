@@ -241,6 +241,7 @@
         ]),
         new("store", "Store & Omnichannel",
         [
+            new("storefront-admin", "EC", "kapson.com Storefront Admin", "/kapmanage/storefront-admin", "kapson.com storefront admin online stores brands pricing kapsons now"),
             new("ops", "OP", "Store Operations", Routing.Value.ManagementPath("/ops"), "replenishment ist kpis store ops"),
             new("vm", "VM", "Visual Merchandising", Routing.Value.ManagementPath("/vm"), "pspd mannequin window floor"),
             new("projects", "PR", "BD & Store Projects", Routing.Value.ManagementPath("/projects"), "expansion new stores bd projects"),
@@ -422,6 +423,7 @@
             "/kapmanage/erp" => new("erp", "Merchandise & ERP", "KAPSON ERP › ERP › PROCUREMENT & INVENTORY", "/kapmanage/erp", AccountPortal.Erp),
             "/kapmanage/finance" => new("finance", "Accounts & FinSys", "KAPSON ERP › FINSYS › ACCOUNTS, FINANCE & BUDGETS", "/kapmanage/finance", AccountPortal.Finance),
             "/kapmanage/scm" => new("scm", "Supply Chain & WMS", "KAPSON ERP › SCM › WMS & OWN-BRAND PRODUCTION", "/kapmanage/scm", AccountPortal.SupplyChain),
+            "/kapmanage/storefront-admin" => new("storefront-admin", "kapson.com Admin", "KAPSON ERP › KAPSON.COM › STOREFRONT ADMIN & PRICING", "/kapmanage/storefront-admin", AccountPortal.Marketing),
             "/kapmanage/ops" => new("ops", "Store Operations", "KAPSON ERP › OPS › STORE OPS & REPLENISHMENT", "/kapmanage/ops", AccountPortal.Operations),
             "/kapmanage/vm" => new("vm", "Visual Merchandising", "KAPSON ERP › VM › PSPD & WINDOW STUDIO", "/kapmanage/vm", AccountPortal.VisualMerchandising),
             "/kapmanage/projects" => new("projects", "BD & Projects", "KAPSON ERP › PROJECTS › NEW-STORE PIPELINE", "/kapmanage/projects", AccountPortal.Projects),
