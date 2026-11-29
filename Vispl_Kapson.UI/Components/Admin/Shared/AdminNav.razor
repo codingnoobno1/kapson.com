@@ -1,39 +1,20 @@
-<ManageContextBar />
-<header class="admin-header">
-    <div class="admin-header-bar">
-        <a class="admin-brand" href="/kapmanage/admin/dashboard">Vertex · Kapson Platform Admin</a>
-        <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen" aria-label="Toggle admin menu">
-            @(MenuOpen ? "Close ✕" : "Menu ☰")
-        </button>
-    </div>
-    <nav class="@(MenuOpen ? "open" : null)">
-        <a href="/kapmanage/admin/tenants" class="@Active("tenants")" @onclick="Close">Clients &amp; APIs</a>
-        <a href="/kapmanage/admin/brands" class="@Active("brands")" @onclick="Close">Dynamic Brands</a>
-        <a href="/kapmanage/admin/stores" class="@Active("stores")" @onclick="Close">Nearby Stores</a>
-        <a href="/kapmanage/admin/accounts" class="@Active("accounts")" @onclick="Close">Accounts</a>
-        <a href="/kapmanage/admin/roles" class="@Active("roles")" @onclick="Close">Roles &amp; RBAC</a>
-        <a href="/kapmanage/admin/audit" class="@Active("audit")" @onclick="Close">Audit Log</a>
-        <a href="/kapmanage/admin/infra" class="@Active("infra")" @onclick="Close">4-DB &amp; Infra</a>
-        <a href="/kapmanage" @onclick="Close">Portal Chooser</a>
-        <a href="/" target="_blank">kapson.com ↗</a>
-    </nav>
-    <div class="admin-user-menu @(MenuOpen ? "open" : null)">
-        <AuthorizeView>
-            <Authorized Context="session">
-                <span>@(session.User.FindFirst("display_name")?.Value ?? session.User.Identity?.Name)</span>
-            </Authorized>
-        </AuthorizeView>
-        <form method="post" action="/identity/kapmanage/logout">
-            <AntiforgeryToken />
-            <button type="submit">Sign out</button>
-        </form>
-    </div>
-</header>
+<VisplShellChrome ShellMode="admin"
+                  ActiveKey="@ActivePage"
+                  ActiveTabTitle="@ResolveTabTitle(ActivePage)"
+                  Breadcrumb="@($"KAPSON ERP › PLATFORM ADMIN › {ResolveTabTitle(ActivePage).ToUpperInvariant()}")" />
 
 @code {
-    [Parameter] public string ActivePage { get; set; } = "";
-    private bool MenuOpen { get; set; }
-    private string Active(string page) => ActivePage == page ? "active" : "";
-    private void Close() => MenuOpen = false;
-}
+    [Parameter] public string ActivePage { get; set; } = "dashboard";
 
+    private static string ResolveTabTitle(string key) => key switch
+    {
+        "tenants" => "Clients & APIs",
+        "brands" => "Dynamic Brands",
+        "stores" => "Stores & Dark Stores",
+        "accounts" => "Enterprise Accounts",
+        "roles" => "Roles & RBAC Matrix",
+        "audit" => "Unified Audit Log",
+        "infra" => "4-DB & Infra Health",
+        _ => "Platform Dashboard"
+    };
+}

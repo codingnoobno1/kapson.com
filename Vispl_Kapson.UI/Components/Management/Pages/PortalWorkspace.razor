@@ -22,74 +22,64 @@
 @inject IHrmsIntegrationClient HrmsClient
 @inject IOptions<PortalRoutingOptions> Routing
 
-<PageTitle>@Title | Vispl_Kapson Management</PageTitle>
+<PageTitle>@Title | Kapson Enterprise ERP</PageTitle>
 
 <div class="admin-app">
-    <ManageContextBar />
-    <header class="admin-header">
-        <div class="admin-header-bar">
-            @if (IsPlatformAdmin)
-            {
-                <a class="admin-brand" href="/kapmanage">← Portal Chooser · @PortalCode</a>
-            }
-            else
-            {
-                <span class="admin-brand">KAPSON · @Title</span>
-            }
-            <button type="button" class="admin-mobile-toggle" @onclick="() => MenuOpen = !MenuOpen">@(MenuOpen ? "Close ✕" : "Menu ☰")</button>
-        </div>
-        <nav class="@(MenuOpen ? "open" : null)">
-            @if (IsPlatformAdmin)
-            {
-                <a href="/kapmanage" @onclick="() => MenuOpen = false">Portal Chooser</a>
-                <a href="/kapmanage/admin/dashboard" @onclick="() => MenuOpen = false">Platform Admin</a>
-            }
-            <a href="/" target="_blank">kapson.com ↗</a>
-        </nav>
-        <div class="admin-user-menu @(MenuOpen ? "open" : null)">
-            <span>@DisplayName</span>
-            <form method="post" action="/identity/kapmanage/logout">
-                <AntiforgeryToken />
-                <button type="submit">Sign out</button>
-            </form>
-        </div>
-    </header>
+    <VisplShellChrome ShellMode="portal"
+                      ActiveKey="@PortalCode.ToLowerInvariant()"
+                      ActiveTabTitle="@Title"
+                      ActivePortal="@RequiredPortal"
+                      Breadcrumb="@($"KAPSON ERP › {PortalCode} › {Title.ToUpperInvariant()}")" />
 
     <main class="admin-page">
         @if (!IsAuthorizedForRoute)
         {
-            <section class="admin-panel admin-empty-state">
-                <span class="admin-kicker">STRICT RBAC ISOLATION</span>
-                <h2>Access Denied for @Title</h2>
-                <p>Your account belongs to the <strong>@UserPortal</strong> portal and cannot enter this workspace.</p>
-                <a class="admin-button primary" href="/kapmanage">Return to Authorized Portals</a>
+            <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+                <div class="vispl-navy-card-head">
+                    <h2>Strict RBAC Isolation</h2>
+                    <span>Access Denied</span>
+                </div>
+                <div class="vispl-navy-card-body">
+                    <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for @Title</h2>
+                    <p style="margin:0 0 18px;color:#5b6b86;">Your account belongs to the <strong>@UserPortal</strong> portal and cannot enter this workspace.</p>
+                    <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+                </div>
             </section>
         }
         else if (Snapshot is not null)
         {
             <div class="admin-page-heading">
-                <div>
-                    <span class="admin-kicker">@Kicker</span>
-                    <h1>@Title</h1>
-                    <p>@Description</p>
+                <div class="vispl-banner-head">
+                    <div class="vispl-banner-icon" aria-hidden="true">@PortalCode[..Math.Min(2, PortalCode.Length)]</div>
+                    <div>
+                        <span class="admin-kicker">@Kicker</span>
+                        <h1>@Title</h1>
+                        <p>@Description</p>
+                        <div class="vispl-banner-pills">
+                            <span class="vispl-meta-pill navy">KAPSON-RETAIL</span>
+                            <span class="vispl-meta-pill">Store Scope: @(AllowedStoreCodes == "*" ? "All Stores" : AllowedStoreCodes)</span>
+                            <span class="vispl-meta-pill green">● Live SQL Workspace</span>
+                            <span class="vispl-meta-pill">@Permissions.Count RBAC Grants</span>
+                        </div>
+                    </div>
                 </div>
                 @if (RequiredPortal == AccountPortal.Hr)
                 {
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
                         <button class="admin-button secondary" type="button" disabled="@IsSyncingMasters" @onclick="SyncOrgMastersToHrmsAsync">
-                            @(IsSyncingMasters ? "Syncing Masters..." : "Sync Stores, Company & Cost Centres → HRMS ↻")
+                            @(IsSyncingMasters ? "Syncing Masters…" : "Sync Stores, Company & Cost Centres → HRMS ↻")
                         </button>
-                        <a class="admin-button primary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
+                        <a class="admin-button gold" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard")" target="_blank" rel="noopener">Launch HR Web Portal (Single Sign-On) ↗</a>
                     </div>
                 }
                 else if (RequiredPortal == AccountPortal.Finance)
                 {
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
                         <button class="admin-button secondary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchErpOutboxAsync">
-                            @(IsDispatchingAccounting ? "Processing..." : "Process ERP Outbox → FinSys ↻")
+                            @(IsDispatchingAccounting ? "Processing…" : "Process ERP Outbox → FinSys ↻")
                         </button>
-                        <button class="admin-button primary" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
-                            @(IsDispatchingAccounting ? "Dispatching..." : "Dispatch Pending HRMS Outbox → FinSys ↻")
+                        <button class="admin-button gold" type="button" disabled="@IsDispatchingAccounting" @onclick="DispatchHrmsAccountingAsync">
+                            @(IsDispatchingAccounting ? "Dispatching…" : "Dispatch Pending HRMS Outbox → FinSys ↻")
                         </button>
                     </div>
                 }
@@ -107,10 +97,10 @@
                     <div class="infra-kpi"><small>kapson.com Orders</small><strong>@Snapshot.TotalOnlineOrders orders</strong><em class="ok">₹@Snapshot.TotalOnlineRevenue.ToString("N0") revenue</em></div>
                     <div class="infra-kpi"><small>KAPSONS NOW Dark Stores</small><strong>@Snapshot.DarkStoreCount hubs</strong><em class="ok">30-Min Pilot Active</em></div>
                     <div class="infra-kpi"><small>Active Brand Houses</small><strong>@Snapshot.TotalPublishedBrands boutiques</strong><em class="ok">@Snapshot.TotalActiveStores stores</em></div>
-                    <div class="infra-kpi"><small>Pending Approvals</small><strong>@(Snapshot.MannequinApprovals.Count(m => m.Status == "Pending") + Snapshot.StoreProjects.Count(p => p.Stage != "Operations Handover")) items</strong><em class="warn">VM + Projects</em></div>
+                    <div class="infra-kpi"><small>Pending Approvals</small><strong>@(Snapshot.MannequinApprovals.Count(m => m.Status == "Pending") + Snapshot.StoreProjects.Count(p => p.Stage != "Operations Handover")) items</strong><em class="warn">VM + New-Store Sign-Off</em></div>
                 </div>
 
-                <div class="admin-tenant-layout">
+                <div id="section-main" class="vispl-workspace-split equal">
                     <section class="admin-panel">
                         <div class="admin-section-title"><div><span>PROJ</span><h2>New-Store Projects (Director Sign-Off)</h2></div></div>
                         <div class="admin-table-wrap">
@@ -120,16 +110,21 @@
                                     @foreach (var prj in Snapshot.StoreProjects)
                                     {
                                         <tr>
-                                            <td><strong>@prj.ProposedCity</strong><br /><small>@prj.LocationName</small></td>
-                                            <td>@prj.Stage (Wk @prj.WeekNumber)</td>
-                                            <td><strong>@prj.AiLocationScore/100</strong></td>
-                                            <td>@prj.CompletionPercent%</td>
+                                            <td><strong>@prj.ProposedCity</strong><br /><small style="color:#64748b;">@prj.LocationName</small></td>
+                                            <td><span class="vispl-status-pill @(prj.Stage == "Operations Handover" ? "ok" : "info")">@prj.Stage · Wk @prj.WeekNumber</span></td>
+                                            <td><strong>@prj.AiLocationScore / 100</strong></td>
+                                            <td>
+                                                <div class="vispl-progress">
+                                                    <div class="vispl-progress-track"><div class="vispl-progress-fill" style="width:@prj.CompletionPercent%;"></div></div>
+                                                    <strong>@prj.CompletionPercent%</strong>
+                                                </div>
+                                            </td>
                                             <td>
                                                 @if (prj.Stage != "Operations Handover")
                                                 {
-                                                    <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Approve &amp; Advance</button>
+                                                    <button class="admin-button primary" style="min-height:30px;padding:0 11px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Approve &amp; Advance</button>
                                                 }
-                                                else { <span style="color:#19613e;font-weight:700;">Live</span> }
+                                                else { <span class="vispl-status-pill ok">Live</span> }
                                             </td>
                                         </tr>
                                     }
@@ -146,9 +141,12 @@
                                     @foreach (var row in Snapshot.PspdAllocations)
                                     {
                                         <tr>
-                                            <td>@row.StoreName</td><td><strong>@row.BrandName</strong></td>
-                                            <td>@row.FloorSqFt.ToString("N0")</td><td>₹@row.DailyProfitInr.ToString("N0")</td>
-                                            <td><strong>₹@row.Pspd.ToString("N2")</strong></td><td><code>@row.Grade</code></td>
+                                            <td>@row.StoreName</td>
+                                            <td><strong>@row.BrandName</strong></td>
+                                            <td>@row.FloorSqFt.ToString("N0")</td>
+                                            <td>₹@row.DailyProfitInr.ToString("N0")</td>
+                                            <td><strong>₹@row.Pspd.ToString("N2")</strong></td>
+                                            <td><span class="vispl-status-pill @(row.Grade.StartsWith("A") ? "ok" : "warn")">@row.Grade</span></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -161,30 +159,75 @@
             @* ── 2. RETAIL ERP (PROCUREMENT, MERCHANDISE, GRN & FIFO LOTS) ─────── *@
             else if (RequiredPortal == AccountPortal.Erp)
             {
+                var pendingGrn = Snapshot.ProcurementOrders.Count(p => p.Status != "GRN Posted");
+                var overTol = Snapshot.ProcurementOrders.Count(p => p.ExceedsTolerance);
+                var totalTcs = Snapshot.ProcurementOrders.Sum(p => p.AutoTcsAmount);
+                var filteredPos = Snapshot.ProcurementOrders
+                    .Where(p => ErpFilter switch
+                    {
+                        "pending" => p.Status != "GRN Posted",
+                        "posted" => p.Status == "GRN Posted",
+                        "tolerance" => p.ExceedsTolerance,
+                        _ => true
+                    })
+                    .Where(p => string.IsNullOrWhiteSpace(ErpSearch) ||
+                        p.PoNumber.Contains(ErpSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                        p.BrandName.Contains(ErpSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                        p.StoreCode.Contains(ErpSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                        p.LotCode.Contains(ErpSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Active Brand POs</small><strong>@Snapshot.ProcurementOrders.Count</strong><em class="ok">@Snapshot.ProcurementOrders.Sum(x => x.OrderedQty).ToString("N0") ordered pcs</em></div>
+                    <div class="infra-kpi"><small>Pending GRN Inward</small><strong>@pendingGrn</strong><em class="@(pendingGrn > 0 ? "warn" : "ok")">@(pendingGrn > 0 ? "Awaiting Gate Receipt" : "All Lots Inwarded")</em></div>
+                    <div class="infra-kpi"><small>Tolerance Overrides</small><strong>@overTol</strong><em class="@(overTol > 0 ? "err" : "ok")">±Tolerance Guard Active</em></div>
+                    <div class="infra-kpi"><small>Computed Auto TCS</small><strong>₹@totalTcs.ToString("N2")</strong><em class="ok">0.1% Auto-Accrued to FinSys</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-filter-bar">
+                    <span class="vispl-filter-label">Filter</span>
+                    <div class="vispl-pill-group">
+                        <button type="button" class="vispl-pill-btn @(ErpFilter == "all" ? "active" : null)" @onclick='() => ErpFilter = "all"'>All POs (@Snapshot.ProcurementOrders.Count)</button>
+                        <button type="button" class="vispl-pill-btn @(ErpFilter == "pending" ? "active" : null)" @onclick='() => ErpFilter = "pending"'>Pending GRN (@pendingGrn)</button>
+                        <button type="button" class="vispl-pill-btn @(ErpFilter == "posted" ? "active" : null)" @onclick='() => ErpFilter = "posted"'>GRN Posted (@(Snapshot.ProcurementOrders.Count - pendingGrn))</button>
+                        <button type="button" class="vispl-pill-btn @(ErpFilter == "tolerance" ? "active" : null)" @onclick='() => ErpFilter = "tolerance"'>Tolerance Alerts (@overTol)</button>
+                    </div>
+                    <input type="search" style="margin-left:auto;min-width:220px;" placeholder="Search PO, brand, store, lot…" @bind="ErpSearch" @bind:event="oninput" />
+                </div>
+
                 <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>PR-01..10</span><h2>Brand PO ↔ SO Exchange, Tolerance Guard &amp; GRN / FIFO Lots</h2></div></div>
+                    <div class="admin-section-title">
+                        <div><span>GRN · FIFO</span><h2>Brand PO ↔ SO Exchange, Tolerance Guard &amp; Bill-Wise FIFO Lots</h2></div>
+                        <small>Showing @filteredPos.Count of @Snapshot.ProcurementOrders.Count purchase orders</small>
+                    </div>
                     <div class="admin-table-wrap">
                         <table class="audit-table">
                             <thead><tr><th>PO / Brand SO</th><th>Brand &amp; Store</th><th>Ordered / Recv</th><th>Rate / MRP</th><th>Lot Code</th><th>Auto TCS</th><th>Status</th><th>Action</th></tr></thead>
                             <tbody>
-                                @foreach (var po in Snapshot.ProcurementOrders)
+                                @foreach (var po in filteredPos)
                                 {
                                     <tr>
-                                        <td><strong>@po.PoNumber</strong><br /><small>SO: @(po.BrandSoNumber ?? "Pending")</small></td>
-                                        <td>@po.BrandName<br /><small>@po.StoreCode · @po.StyleCode</small></td>
-                                        <td>@po.OrderedQty / <strong>@po.ReceivedQty</strong> @(po.ExceedsTolerance ? "⚠ Over ±" + po.TolerancePercent + "%" : "")</td>
+                                        <td><strong>@po.PoNumber</strong><br /><small style="color:#64748b;">SO: @(po.BrandSoNumber ?? "Pending")</small></td>
+                                        <td><strong>@po.BrandName</strong><br /><small style="color:#64748b;">@po.StoreCode · @po.StyleCode</small></td>
+                                        <td>
+                                            @po.OrderedQty / <strong>@po.ReceivedQty</strong>
+                                            @if (po.ExceedsTolerance)
+                                            {
+                                                <br /><span class="vispl-status-pill err">Over ±@po.TolerancePercent%</span>
+                                            }
+                                        </td>
                                         <td>₹@po.BasicRate.ToString("N0") / ₹@po.Mrp.ToString("N0")</td>
                                         <td><code>@po.LotCode</code></td>
                                         <td>₹@po.AutoTcsAmount.ToString("N2")</td>
-                                        <td><strong>@po.Status</strong></td>
+                                        <td><span class="vispl-status-pill @(po.Status == "GRN Posted" ? "ok" : "warn")">@po.Status</span></td>
                                         <td>
                                             @if (po.Status != "GRN Posted")
                                             {
-                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => PostGrnAsync(po.Id)">
+                                                <button class="admin-button @(po.ExceedsTolerance ? "gold" : "primary")" style="min-height:30px;padding:0 11px;" @onclick="() => PostGrnAsync(po.Id)">
                                                     @(po.ExceedsTolerance ? "Override & Post GRN" : "Post GRN + TCS")
                                                 </button>
                                             }
-                                            else { <span style="color:#19613e;font-weight:700;">Inwarded</span> }
+                                            else { <span class="vispl-status-pill ok">Inwarded ✓</span> }
                                         </td>
                                     </tr>
                                 }
@@ -197,65 +240,128 @@
             @* ── 3. ACCOUNTS, FINANCE & BUDGETS (VISPL FINSYS) ─────────────────── *@
             else if (RequiredPortal == AccountPortal.Finance)
             {
-                <div class="admin-tenant-layout">
+                var voucherTotal = Snapshot.FinanceVouchers.Sum(v => v.TotalAmount);
+                var voucherTcs = Snapshot.FinanceVouchers.Sum(v => v.TcsAmount);
+                var previewTcs = FinApplyTcs && FinBaseAmount > 0 ? Math.Round(FinBaseAmount * 0.001m, 2) : 0m;
+                var previewTotal = Math.Max(0m, FinBaseAmount) + previewTcs;
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>FinSys Vouchers (FY26-27)</small><strong>@Snapshot.FinanceVouchers.Count</strong><em class="ok">Posted in KapsonErpDb</em></div>
+                    <div class="infra-kpi"><small>Gross Voucher Value</small><strong>₹@voucherTotal.ToString("N0")</strong><em class="ok">INR Base Ledger</em></div>
+                    <div class="infra-kpi"><small>Auto TCS Accrued (0.1%)</small><strong>₹@voucherTcs.ToString("N2")</strong><em class="ok">Statutory Compliance</em></div>
+                    <div class="infra-kpi">
+                        <small>Unified GL Reconciliation</small>
+                        <strong>@(FinSysRecon is { IsBalanced: true } ? "BALANCED" : "LIVE")</strong>
+                        <em class="@(FinSysRecon is { IsBalanced: true } ? "ok" : "warn")">@(FinSysRecon?.AcceptedBatches ?? 0) double-entry batches</em>
+                    </div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
                     <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>FINSYS</span><h2>Ledger Vouchers &amp; Automatic TCS (FY2026-27)</h2></div></div>
+                        <div class="admin-section-title">
+                            <div><span>FINSYS</span><h2>Ledger Vouchers &amp; Automatic TCS (FY 2026-27)</h2></div>
+                            <small>@Snapshot.FinanceVouchers.Count posted entries</small>
+                        </div>
                         <div class="admin-table-wrap">
                             <table class="audit-table">
-                                <thead><tr><th>Voucher</th><th>Type &amp; Head</th><th>Counterparty</th><th>Base (₹)</th><th>Auto TCS (0.1%)</th><th>Total (₹)</th></tr></thead>
+                                <thead><tr><th>Voucher</th><th>Type &amp; Head</th><th>Counterparty</th><th>Base / Auto TCS</th><th style="text-align:right;">Total (₹)</th></tr></thead>
                                 <tbody>
                                     @foreach (var v in Snapshot.FinanceVouchers)
                                     {
                                         <tr>
                                             <td><code>@v.VoucherNumber</code></td>
-                                            <td><strong>@v.VoucherType</strong><br /><small>@v.AccountHead</small></td>
+                                            <td><strong>@v.VoucherType</strong><br /><small style="color:#64748b;">@v.AccountHead</small></td>
                                             <td>@v.Counterparty</td>
-                                            <td>₹@v.BaseAmount.ToString("N0")</td>
-                                            <td>₹@v.TcsAmount.ToString("N2")</td>
-                                            <td><strong>₹@v.TotalAmount.ToString("N2")</strong></td>
+                                            <td>₹@v.BaseAmount.ToString("N0")<br /><small style="color:#64748b;">TCS (0.1%): ₹@v.TcsAmount.ToString("N2")</small></td>
+                                            <td style="text-align:right;white-space:nowrap;"><strong>₹@v.TotalAmount.ToString("N2")</strong></td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </div>
                     </section>
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>POST</span><h2>Post FinSys Voucher (Auto TCS)</h2></div></div>
-                        <div class="admin-form-grid">
-                            <label>Voucher Type
-                                <select @bind="FinVoucherType">
-                                    <option>Purchase Bill (Auto TCS)</option>
-                                    <option>GRNI Accrual</option>
-                                    <option>Payment Voucher</option>
-                                    <option>Budget Allocation</option>
-                                </select>
-                            </label>
-                            <label>Account Head<input @bind="FinAccountHead" /></label>
-                            <label class="span-two">Brand / Counterparty<input @bind="FinCounterparty" /></label>
-                            <label>Base Amount (INR)<input type="number" @bind="FinBaseAmount" /></label>
-                            <label class="admin-check"><input type="checkbox" @bind="FinApplyTcs" /><span>Auto-compute 0.1% TCS (§6.3)</span></label>
-                            <div class="span-two"><button class="admin-button primary" @onclick="PostVoucherAsync">Post Voucher to FinSys</button></div>
+
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Post FinSys Voucher</h2>
+                            <span>Auto 0.1% TCS</span>
+                        </div>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid">
+                                <label>Voucher Type
+                                    <select @bind="FinVoucherType">
+                                        <option>Purchase Bill (Auto TCS)</option>
+                                        <option>GRNI Accrual</option>
+                                        <option>Payment Voucher</option>
+                                        <option>Budget Allocation</option>
+                                    </select>
+                                </label>
+                                <label>Account Head<input @bind="FinAccountHead" /></label>
+                                <label class="span-two">Brand / Counterparty<input @bind="FinCounterparty" /></label>
+                                <label>Base Amount (INR)<input type="number" @bind="FinBaseAmount" @bind:event="oninput" /></label>
+                                <label class="admin-check"><input type="checkbox" @bind="FinApplyTcs" /><span>Auto-compute 0.1% TCS</span></label>
+                            </div>
+
+                            <div class="vispl-accounting-preview">
+                                <div class="vispl-accounting-preview-title">Accounting Effect on Posting (Live Preview)</div>
+                                <div class="vispl-accounting-row head">
+                                    <span>GL Account Head</span><span>Debit (₹)</span><span>Credit (₹)</span>
+                                </div>
+                                <div class="vispl-accounting-row">
+                                    <span>DR · 1310 Inventory / Expense Control</span>
+                                    <strong>₹@Math.Max(0m, FinBaseAmount).ToString("N2")</strong>
+                                    <span>—</span>
+                                </div>
+                                @if (previewTcs > 0)
+                                {
+                                    <div class="vispl-accounting-row">
+                                        <span>DR · 1251 TCS Input Credit (0.1%)</span>
+                                        <strong>₹@previewTcs.ToString("N2")</strong>
+                                        <span>—</span>
+                                    </div>
+                                }
+                                <div class="vispl-accounting-row">
+                                    <span>CR · @FinAccountHead</span>
+                                    <span>—</span>
+                                    <strong>₹@previewTotal.ToString("N2")</strong>
+                                </div>
+                                <div class="vispl-accounting-row" style="font-weight:800;color:#0f2048;">
+                                    <span>Balanced Checksum (DR = CR)</span>
+                                    <span>₹@previewTotal.ToString("N2")</span>
+                                    <span>₹@previewTotal.ToString("N2")</span>
+                                </div>
+                            </div>
+
+                            <div style="margin-top:14px;">
+                                <button class="admin-button primary" style="width:100%;" @onclick="PostVoucherAsync">Post Voucher to FinSys →</button>
+                            </div>
                         </div>
                     </section>
                 </div>
 
                 @if (FinSysRecon is not null)
                 {
-                    <section class="admin-panel" style="margin-top:20px;">
+                    <section id="section-secondary" class="admin-panel" style="margin-top:16px;">
                         <div class="admin-section-title">
                             <div>
-                                <span>PHASE 3 &amp; 4 · UNIFIED HRMS + RETAIL ERP → FINSYS RECONCILIATION</span>
+                                <span>UNIFIED HRMS + RETAIL ERP → FINSYS RECONCILIATION</span>
                                 <h2>Ingested Double-Entry Journals (@FinSysRecon.SourceSystem · @FinSysRecon.FinancialYear)</h2>
                             </div>
-                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                                <button type="button" class="admin-button @(FinSysSourceFilter == null ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync(null)'>All Sources</button>
-                                <button type="button" class="admin-button @(FinSysSourceFilter == "VISPL_HRMS" ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync("VISPL_HRMS")'>VISPL HRMS</button>
-                                <button type="button" class="admin-button @(FinSysSourceFilter == "KAPSON_ERP" ? "primary" : "secondary")" style="min-height:30px;padding:0 10px;" @onclick='() => ChangeFinSysSourceAsync("KAPSON_ERP")'>Kapson Retail ERP</button>
-                                <small>@(FinSysRecon.IsBalanced ? "✓ Double-Entry Balanced (DR = CR)" : "⚠ Checksum Mismatch")</small>
+                            <span class="vispl-status-pill @(FinSysRecon.IsBalanced ? "ok" : "warn")">
+                                @(FinSysRecon.IsBalanced ? "✓ Double-Entry Balanced (DR = CR)" : "⚠ Checksum Review")
+                            </span>
+                        </div>
+
+                        <div class="vispl-filter-bar">
+                            <span class="vispl-filter-label">Source System</span>
+                            <div class="vispl-pill-group">
+                                <button type="button" class="vispl-pill-btn @(FinSysSourceFilter == null ? "active" : null)" @onclick='() => ChangeFinSysSourceAsync(null)'>All Sources</button>
+                                <button type="button" class="vispl-pill-btn @(FinSysSourceFilter == "VISPL_HRMS" ? "active" : null)" @onclick='() => ChangeFinSysSourceAsync("VISPL_HRMS")'>VISPL HRMS</button>
+                                <button type="button" class="vispl-pill-btn @(FinSysSourceFilter == "KAPSON_ERP" ? "active" : null)" @onclick='() => ChangeFinSysSourceAsync("KAPSON_ERP")'>Kapson Retail ERP</button>
                             </div>
                         </div>
 
-                        <div class="infra-kpi-grid" style="margin-bottom:18px;">
+                        <div class="infra-kpi-grid" style="margin-bottom:14px;">
                             <div class="infra-kpi"><small>Accepted Journal Batches</small><strong>@FinSysRecon.AcceptedBatches</strong><em class="ok">Idempotent SQL Inbox</em></div>
                             <div class="infra-kpi"><small>Total Debits Posted</small><strong>₹@FinSysRecon.TotalDebits.ToString("N2")</strong><em class="ok">Inventory / Salary / Clearing</em></div>
                             <div class="infra-kpi"><small>Total Credits Posted</small><strong>₹@FinSysRecon.TotalCredits.ToString("N2")</strong><em class="ok">Revenue / Payables / GST</em></div>
@@ -264,7 +370,7 @@
 
                         @if (FinSysRecon.RecentBatches.Count == 0)
                         {
-                            <p style="margin:0;color:#667085;">No double-entry journal batches posted for this filter yet. Post a Procurement GRN, POS counter bill, Own-Brand batch, or approve HRMS payroll/loans, then click <strong>Process ERP Outbox → FinSys</strong> or <strong>Dispatch Pending HRMS Outbox → FinSys</strong> above.</p>
+                            <p style="margin:0;color:#64748b;">No double-entry journal batches posted for this filter yet. Post a Procurement GRN, POS counter bill, Own-Brand batch, or approve HRMS payroll/loans, then click <strong>Process ERP Outbox → FinSys</strong> or <strong>Dispatch Pending HRMS Outbox → FinSys</strong> above.</p>
                         }
                         else
                         {
@@ -275,14 +381,14 @@
                                         @foreach (var batch in FinSysRecon.RecentBatches)
                                         {
                                             <tr>
-                                                <td><code>@batch.FinSysVoucherNumber</code><br /><small>@batch.Status</small></td>
-                                                <td><strong>@batch.SourceSystem · @batch.EventType</strong><br /><small>@batch.SourceReferenceNo</small></td>
+                                                <td><code>@batch.FinSysVoucherNumber</code><br /><span class="vispl-status-pill ok" style="margin-top:4px;">@batch.Status</span></td>
+                                                <td><strong>@batch.SourceSystem · @batch.EventType</strong><br /><small style="color:#64748b;">@batch.SourceReferenceNo</small></td>
                                                 <td>@batch.PostingDate.ToString("dd MMM yyyy")</td>
-                                                <td><strong>₹@batch.TotalDebit.ToString("N2")</strong><br /><small>@batch.LineCount GL lines</small></td>
+                                                <td><strong>₹@batch.TotalDebit.ToString("N2")</strong><br /><small style="color:#64748b;">@batch.LineCount GL lines</small></td>
                                                 <td>
                                                     @foreach (var ln in batch.Lines.Take(5))
                                                     {
-                                                        <div style="font-size:12px;">
+                                                        <div style="font-size:12px;margin-bottom:2px;">
                                                             <code>@ln.Direction</code> @ln.GlAccountCode (@ln.GlAccountName) · ₹@ln.Amount.ToString("N2")
                                                             @if (!string.IsNullOrWhiteSpace(ln.StoreOrLocationCode)) { <span>· @ln.StoreOrLocationCode</span> }
                                                             @if (!string.IsNullOrWhiteSpace(ln.SubLedgerPartyCode)) { <span>· [@ln.SubLedgerPartyCode]</span> }
@@ -290,7 +396,7 @@
                                                     }
                                                     @if (batch.Lines.Count > 5)
                                                     {
-                                                        <small style="color:#667085;">+ @(batch.Lines.Count - 5) more line(s)</small>
+                                                        <small style="color:#64748b;">+ @(batch.Lines.Count - 5) more line(s)</small>
                                                     }
                                                 </td>
                                             </tr>
@@ -306,43 +412,55 @@
             @* ── 4. SUPPLY CHAIN, WMS & OWN-BRAND PRODUCTION ───────────────────── *@
             else if (RequiredPortal == AccountPortal.SupplyChain)
             {
-                <div class="admin-tenant-layout">
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Own-Brand Batches</small><strong>@Snapshot.OwnBrandBatches.Count</strong><em class="ok">Auto EAN &amp; SKU Series</em></div>
+                    <div class="infra-kpi"><small>Total Production Qty</small><strong>@Snapshot.OwnBrandBatches.Sum(x => x.Quantity).ToString("N0") pcs</strong><em class="ok">Warehouse-Ready</em></div>
+                    <div class="infra-kpi"><small>Direct Bill Value</small><strong>₹@Snapshot.OwnBrandBatches.Sum(x => x.DirectBillAmount).ToString("N0")</strong><em class="ok">Direct Manufacturer Billing</em></div>
+                    <div class="infra-kpi"><small>Active Mills / Makers</small><strong>@Snapshot.OwnBrandBatches.Select(x => x.ManufacturerName).Distinct().Count()</strong><em class="ok">In-House Production Network</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
                     <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>AU-03/05</span><h2>Own-Brand Production (Auto EAN/SKU · Direct Bill No-PO)</h2></div></div>
+                        <div class="admin-section-title"><div><span>SCM · EAN</span><h2>Own-Brand Production Batches (Auto EAN/SKU · Direct Bill)</h2></div></div>
                         <div class="admin-table-wrap">
                             <table class="audit-table">
-                                <thead><tr><th>Batch</th><th>Brand &amp; Cat</th><th>Manufacturer</th><th>Generated SKU / EAN</th><th>Qty</th><th>Direct Bill</th></tr></thead>
+                                <thead><tr><th>Batch</th><th>Brand &amp; Category</th><th>Manufacturer</th><th>Generated SKU / EAN</th><th>Qty</th><th>Direct Bill</th></tr></thead>
                                 <tbody>
                                     @foreach (var b in Snapshot.OwnBrandBatches)
                                     {
                                         <tr>
                                             <td><code>@b.BatchCode</code></td>
-                                            <td><strong>@b.BrandName</strong><br /><small>@b.Category</small></td>
+                                            <td><strong>@b.BrandName</strong><br /><small style="color:#64748b;">@b.Category</small></td>
                                             <td>@b.ManufacturerName</td>
-                                            <td><code>@b.GeneratedSkuSeries</code><br /><small>EAN: @b.GeneratedEanPrefix***</small></td>
-                                            <td>@b.Quantity</td>
-                                            <td>₹@b.DirectBillAmount.ToString("N0")</td>
+                                            <td><code>@b.GeneratedSkuSeries</code><br /><small style="color:#64748b;">EAN: @b.GeneratedEanPrefix***</small></td>
+                                            <td>@b.Quantity.ToString("N0")</td>
+                                            <td><strong>₹@b.DirectBillAmount.ToString("N0")</strong></td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </div>
                     </section>
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>GEN</span><h2>Generate Own-Brand EAN &amp; SKU Batch</h2></div></div>
-                        <div class="admin-form-grid">
-                            <label>Own Brand
-                                <select @bind="ProdBrand">
-                                    <option>Kap Men</option>
-                                    <option>Kap Women</option>
-                                    <option>KapKids</option>
-                                </select>
-                            </label>
-                            <label>Category<input @bind="ProdCategory" /></label>
-                            <label class="span-two">In-House Manufacturer (Direct Bill, No PO)<input @bind="ProdMaker" /></label>
-                            <label>Quantity (pcs)<input type="number" @bind="ProdQty" /></label>
-                            <label>Direct Bill Amount (₹)<input type="number" @bind="ProdBill" /></label>
-                            <div class="span-two"><button class="admin-button primary" @onclick="GenerateOwnBrandBatchAsync">Auto-Generate SKU &amp; EAN Series</button></div>
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Generate Own-Brand Batch</h2>
+                            <span>Auto SKU &amp; EAN</span>
+                        </div>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid">
+                                <label>Own Brand
+                                    <select @bind="ProdBrand">
+                                        <option>Kap Men</option>
+                                        <option>Kap Women</option>
+                                        <option>KapKids</option>
+                                    </select>
+                                </label>
+                                <label>Category<input @bind="ProdCategory" /></label>
+                                <label class="span-two">In-House Manufacturer (Direct Bill, No PO)<input @bind="ProdMaker" /></label>
+                                <label>Quantity (pcs)<input type="number" @bind="ProdQty" /></label>
+                                <label>Direct Bill Amount (₹)<input type="number" @bind="ProdBill" /></label>
+                                <div class="span-two"><button class="admin-button primary" style="width:100%;" @onclick="GenerateOwnBrandBatchAsync">Auto-Generate SKU &amp; EAN Series →</button></div>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -351,27 +469,55 @@
             @* ── 5. STORE OPERATIONS, KPIs & REPLENISHMENT CONTROL ─────────────── *@
             else if (RequiredPortal == AccountPortal.Operations)
             {
+                var istEligible = Snapshot.ReplenishmentQueue.Count(r => r.DaysAtLocation >= 45);
+                var pendingOps = Snapshot.ReplenishmentQueue.Count(r => r.Status != "Executed");
+                var filteredOps = Snapshot.ReplenishmentQueue
+                    .Where(r => OpsFilter switch
+                    {
+                        "pending" => r.Status != "Executed",
+                        "executed" => r.Status == "Executed",
+                        "ist" => r.DaysAtLocation >= 45,
+                        _ => true
+                    }).ToList();
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Replenishment Queue</small><strong>@Snapshot.ReplenishmentQueue.Count SKUs</strong><em class="ok">KAPSONS-Controlled Rules</em></div>
+                    <div class="infra-kpi"><small>45-Day IST Eligible</small><strong>@istEligible SKUs</strong><em class="ok">Inter-Store Transfer Ready</em></div>
+                    <div class="infra-kpi"><small>Pending Actions</small><strong>@pendingOps</strong><em class="@(pendingOps > 0 ? "warn" : "ok")">Awaiting Ops Execution</em></div>
+                    <div class="infra-kpi"><small>Chain Surplus Pool</small><strong>@Snapshot.ReplenishmentQueue.Sum(x => x.ChainSurplus).ToString("N0") pcs</strong><em class="ok">Rebalanceable Inventory</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-filter-bar">
+                    <span class="vispl-filter-label">Filter</span>
+                    <div class="vispl-pill-group">
+                        <button type="button" class="vispl-pill-btn @(OpsFilter == "all" ? "active" : null)" @onclick='() => OpsFilter = "all"'>All Queue (@Snapshot.ReplenishmentQueue.Count)</button>
+                        <button type="button" class="vispl-pill-btn @(OpsFilter == "pending" ? "active" : null)" @onclick='() => OpsFilter = "pending"'>Pending (@pendingOps)</button>
+                        <button type="button" class="vispl-pill-btn @(OpsFilter == "ist" ? "active" : null)" @onclick='() => OpsFilter = "ist"'>45-Day IST Eligible (@istEligible)</button>
+                        <button type="button" class="vispl-pill-btn @(OpsFilter == "executed" ? "active" : null)" @onclick='() => OpsFilter = "executed"'>Executed (@(Snapshot.ReplenishmentQueue.Count - pendingOps))</button>
+                    </div>
+                </div>
+
                 <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>RP-01..07</span><h2>Auto-Replenishment vs. 45-Day IST Decision Screener (KAPSONS Control Only)</h2></div></div>
+                    <div class="admin-section-title"><div><span>REPLENISH</span><h2>Auto-Replenishment vs. 45-Day IST Decision Screener</h2></div></div>
                     <div class="admin-table-wrap">
                         <table class="audit-table">
-                            <thead><tr><th>Store &amp; Style</th><th>Stock / Min / Max</th><th>Age (Days)</th><th>Fresh / Window</th><th>Surplus</th><th>Engine Decision (§8.3)</th><th>Action</th></tr></thead>
+                            <thead><tr><th>Store &amp; Style</th><th>Stock / Min / Max</th><th>Age (Days)</th><th>Fresh / Window</th><th>Surplus</th><th>Engine Decision</th><th>Action</th></tr></thead>
                             <tbody>
-                                @foreach (var r in Snapshot.ReplenishmentQueue)
+                                @foreach (var r in filteredOps)
                                 {
                                     <tr>
-                                        <td><strong>@r.StoreCode</strong> · @r.BrandName<br /><small>@r.ProductName (@r.StyleCode)</small></td>
+                                        <td><strong>@r.StoreCode</strong> · @r.BrandName<br /><small style="color:#64748b;">@r.ProductName (@r.StyleCode)</small></td>
                                         <td><strong>@r.CurrentStock</strong> / @r.MinStock / @r.MaxStock</td>
-                                        <td>@r.DaysAtLocation d @(r.DaysAtLocation >= 45 ? "✓ IST Eligible" : "")</td>
+                                        <td>@r.DaysAtLocation d @if (r.DaysAtLocation >= 45) { <span class="vispl-status-pill info">IST Eligible</span> }</td>
                                         <td>@(r.InFreshPeriod ? "Fresh" : "End") · @(r.WithinWindow ? "In Window" : "Past Window")</td>
                                         <td>@r.ChainSurplus pcs</td>
                                         <td><strong>@r.Decision</strong></td>
                                         <td>
                                             @if (r.Status != "Executed")
                                             {
-                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => ExecuteReplenishmentAsync(r.Id)">Execute</button>
+                                                <button class="admin-button primary" style="min-height:30px;padding:0 11px;" @onclick="() => ExecuteReplenishmentAsync(r.Id)">Execute</button>
                                             }
-                                            else { <span style="color:#19613e;font-weight:700;">Executed</span> }
+                                            else { <span class="vispl-status-pill ok">Executed ✓</span> }
                                         </td>
                                     </tr>
                                 }
@@ -384,70 +530,103 @@
             @* ── 6. VISUAL MERCHANDISING & PSPD STUDIO ─────────────────────────── *@
             else if (RequiredPortal == AccountPortal.VisualMerchandising)
             {
-                <div class="admin-tenant-layout">
+                var avgPspd = Snapshot.PspdAllocations.Count > 0 ? Snapshot.PspdAllocations.Average(p => p.Pspd) : 0m;
+                var pendingVm = Snapshot.MannequinApprovals.Count(m => m.Status == "Pending");
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Floor Allocations</small><strong>@Snapshot.PspdAllocations.Count</strong><em class="ok">Brand-Store Space Matrix</em></div>
+                    <div class="infra-kpi"><small>Average PSPD</small><strong>₹@avgPspd.ToString("N2")</strong><em class="ok">Profit / Sq Ft / Day</em></div>
+                    <div class="infra-kpi"><small>Mapped Retail Area</small><strong>@Snapshot.PspdAllocations.Sum(p => p.FloorSqFt).ToString("N0") sq ft</strong><em class="ok">Live Store Layouts</em></div>
+                    <div class="infra-kpi"><small>Mannequin Reviews</small><strong>@pendingVm Pending</strong><em class="@(pendingVm > 0 ? "warn" : "ok")">AI Window Verification</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
                     <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>VM-01..04</span><h2>Automated PSPD (Profit ÷ Floor Sq Ft / Day)</h2></div></div>
+                        <div class="admin-section-title"><div><span>PSPD</span><h2>Automated PSPD (Profit ÷ Floor Sq Ft / Day)</h2></div></div>
                         <div class="admin-table-wrap">
                             <table class="audit-table">
-                                <thead><tr><th>Store</th><th>Brand &amp; Cat</th><th>Sq Ft</th><th>Daily Profit</th><th>PSPD (₹/sqft)</th><th>Grade</th></tr></thead>
+                                <thead><tr><th>Store</th><th>Brand &amp; Category</th><th>Sq Ft</th><th>Daily Profit</th><th>PSPD (₹/sqft)</th><th>Grade</th></tr></thead>
                                 <tbody>
                                     @foreach (var p in Snapshot.PspdAllocations)
                                     {
                                         <tr>
                                             <td>@p.StoreName</td>
-                                            <td><strong>@p.BrandName</strong><br /><small>@p.Category</small></td>
+                                            <td><strong>@p.BrandName</strong><br /><small style="color:#64748b;">@p.Category</small></td>
                                             <td>@p.FloorSqFt.ToString("N0")</td>
                                             <td>₹@p.DailyProfitInr.ToString("N0")</td>
                                             <td><strong>₹@p.Pspd.ToString("N2")</strong></td>
-                                            <td><code>@p.Grade</code></td>
+                                            <td><span class="vispl-status-pill @(p.Grade.StartsWith("A") ? "ok" : "warn")">@p.Grade</span></td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
-                        </div>
-                        <h3 class="admin-subheading">Add Floor Space Allocation</h3>
-                        <div class="admin-form-grid">
-                            <label>Store<input @bind="VmStoreName" /></label>
-                            <label>Brand<input @bind="VmBrandName" /></label>
-                            <label>Floor Area (sq ft)<input type="number" @bind="VmSqFt" /></label>
-                            <label>Daily Profit (₹)<input type="number" @bind="VmDailyProfit" /></label>
-                            <div class="span-two"><button class="admin-button primary" @onclick="AddPspdAsync">Calculate &amp; Save PSPD</button></div>
                         </div>
                     </section>
 
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>VM-05/06</span><h2>Mannequin Outfit &amp; AI Window Approvals (Replaces WhatsApp)</h2></div></div>
-                        <div class="admin-table-wrap">
-                            <table class="audit-table">
-                                <thead><tr><th>Store &amp; Zone</th><th>Outfit</th><th>AI Window Match</th><th>Status</th><th>Decision</th></tr></thead>
-                                <tbody>
-                                    @foreach (var m in Snapshot.MannequinApprovals)
-                                    {
-                                        <tr>
-                                            <td><strong>@m.StoreName</strong><br /><small>@m.DisplayZone · @m.BrandName</small></td>
-                                            <td>@m.OutfitTitle</td>
-                                            <td><strong>@m.AiWindowMatchScore%</strong></td>
-                                            <td>@m.Status</td>
-                                            <td>
-                                                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                                    <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "Approved")'>Approve</button>
-                                                    <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "RevisionRequested")'>Revise</button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Add Floor Space Allocation</h2>
+                            <span>Live PSPD Calculator</span>
+                        </div>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid">
+                                <label>Store<input @bind="VmStoreName" /></label>
+                                <label>Brand<input @bind="VmBrandName" /></label>
+                                <label>Floor Area (sq ft)<input type="number" @bind="VmSqFt" @bind:event="oninput" /></label>
+                                <label>Daily Profit (₹)<input type="number" @bind="VmDailyProfit" @bind:event="oninput" /></label>
+                                <div class="span-two vispl-accounting-preview" style="margin-top:0;">
+                                    <div class="vispl-accounting-preview-title">Calculated Space Productivity</div>
+                                    <strong style="font-size:1.15rem;color:#0f2048;">₹@(VmSqFt > 0 ? Math.Round(VmDailyProfit / VmSqFt, 2) : 0m) / sq ft / day</strong>
+                                </div>
+                                <div class="span-two"><button class="admin-button primary" style="width:100%;" @onclick="AddPspdAsync">Calculate &amp; Save PSPD →</button></div>
+                            </div>
                         </div>
                     </section>
                 </div>
+
+                <section class="admin-panel" style="margin-top:16px;">
+                    <div class="admin-section-title"><div><span>AI WINDOW</span><h2>Mannequin Outfit &amp; AI Window Display Approvals</h2></div></div>
+                    <div class="admin-table-wrap">
+                        <table class="audit-table">
+                            <thead><tr><th>Store &amp; Zone</th><th>Outfit</th><th>AI Window Match</th><th>Status</th><th>Decision</th></tr></thead>
+                            <tbody>
+                                @foreach (var m in Snapshot.MannequinApprovals)
+                                {
+                                    <tr>
+                                        <td><strong>@m.StoreName</strong><br /><small style="color:#64748b;">@m.DisplayZone · @m.BrandName</small></td>
+                                        <td>@m.OutfitTitle</td>
+                                        <td><strong>@m.AiWindowMatchScore%</strong></td>
+                                        <td><span class="vispl-status-pill @(m.Status == "Approved" ? "ok" : m.Status == "Pending" ? "warn" : "info")">@m.Status</span></td>
+                                        <td>
+                                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                                <button class="admin-button primary" style="min-height:30px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "Approved")'>Approve</button>
+                                                <button class="admin-button secondary" style="min-height:30px;padding:0 10px;" @onclick='() => SetMannequinAsync(m.Id, "RevisionRequested")'>Revise</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             }
 
             @* ── 7. BD → PROJECTS → OPERATIONS LIFECYCLE ───────────────────────── *@
             else if (RequiredPortal == AccountPortal.Projects)
             {
-                <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>§5.1 LIFECYCLE</span><h2>Store Expansion Pipeline: Business Development → Projects → Operations</h2></div></div>
+                var avgScore = Snapshot.StoreProjects.Count > 0 ? (int)Math.Round(Snapshot.StoreProjects.Average(p => p.AiLocationScore)) : 0;
+                var avgComp = Snapshot.StoreProjects.Count > 0 ? (int)Math.Round(Snapshot.StoreProjects.Average(p => p.CompletionPercent)) : 0;
+                var liveProjects = Snapshot.StoreProjects.Count(p => p.Stage == "Operations Handover");
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Store Launch Pipeline</small><strong>@Snapshot.StoreProjects.Count Projects</strong><em class="ok">12-Week Execution Track</em></div>
+                    <div class="infra-kpi"><small>Avg AI Location Score</small><strong>@avgScore / 100</strong><em class="ok">Demographic &amp; Footfall AI</em></div>
+                    <div class="infra-kpi"><small>Avg Build Completion</small><strong>@avgComp%</strong><em class="ok">Across Active Sites</em></div>
+                    <div class="infra-kpi"><small>Handed Over to Ops</small><strong>@liveProjects Live</strong><em class="ok">Zero Re-Entry Transfer</em></div>
+                </div>
+
+                <section id="section-main" class="admin-panel">
+                    <div class="admin-section-title"><div><span>EXPANSION</span><h2>Store Expansion Pipeline: Business Development → Projects → Operations</h2></div></div>
                     <div class="admin-table-wrap">
                         <table class="audit-table">
                             <thead><tr><th>Code &amp; City</th><th>Stage &amp; Owner</th><th>AI Location Score</th><th>Week / Progress</th><th>Next Checkpoint</th><th>Action</th></tr></thead>
@@ -456,16 +635,22 @@
                                 {
                                     <tr>
                                         <td><code>@prj.ProjectCode</code><br /><strong>@prj.ProposedCity — @prj.LocationName</strong></td>
-                                        <td><strong>@prj.Stage</strong><br /><small>@prj.OwnerTeam</small></td>
+                                        <td><span class="vispl-status-pill @(prj.Stage == "Operations Handover" ? "ok" : "info")">@prj.Stage</span><br /><small style="color:#64748b;">@prj.OwnerTeam</small></td>
                                         <td><strong>@prj.AiLocationScore / 100</strong></td>
-                                        <td>Week @prj.WeekNumber / 12 · @prj.CompletionPercent%</td>
+                                        <td>
+                                            <div class="vispl-progress">
+                                                <div class="vispl-progress-track"><div class="vispl-progress-fill" style="width:@prj.CompletionPercent%;"></div></div>
+                                                <strong>@prj.CompletionPercent%</strong>
+                                            </div>
+                                            <small style="color:#64748b;">Week @prj.WeekNumber / 12</small>
+                                        </td>
                                         <td>@prj.NextCheckpoint</td>
                                         <td>
                                             @if (prj.Stage != "Operations Handover")
                                             {
-                                                <button class="admin-button primary" style="min-height:34px;padding:0 12px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Advance Stage →</button>
+                                                <button class="admin-button primary" style="min-height:30px;padding:0 11px;" @onclick="() => AdvanceProjectAsync(prj.Id)">Advance Stage →</button>
                                             }
-                                            else { <span style="color:#19613e;font-weight:700;">Handed Over ✓</span> }
+                                            else { <span class="vispl-status-pill ok">Handed Over ✓</span> }
                                         </td>
                                     </tr>
                                 }
@@ -478,48 +663,65 @@
             @* ── 8. STORE & TOUCH POS (FIFO + DUAL-MRP POP-UP + RETURNS) ───────── *@
             else if (RequiredPortal == AccountPortal.Pos)
             {
-                <div class="admin-tenant-layout">
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>SL-01..04</span><h2>Touch POS Counter — FIFO Scan &amp; Dual-MRP Pop-Up</h2></div></div>
-                        <div class="admin-form-grid">
-                            <label class="span-two">Select / Scan Garment Article (EAN / SKU)
-                                <select @bind="PosSelectedSku">
-                                    @foreach (var item in PosCatalog)
-                                    {
-                                        <option value="@item.SkuCode">@item.BrandName — @item.ProductName (@item.SkuCode · ₹@item.SellingPrice.ToString("N0"))</option>
-                                    }
-                                </select>
-                            </label>
-                            <label>Transaction Mode
-                                <select @bind="PosMode">
-                                    <option>Retail Sale (FIFO)</option>
-                                    <option>Normal Return (Verify Item)</option>
-                                    <option>Exchange</option>
-                                    <option>Damaged Return</option>
-                                </select>
-                            </label>
-                            <div style="display:flex;align-items:end;">
-                                <button class="admin-button primary" style="width:100%;" @onclick="ScanPosItem">Scan Article (Test Dual-MRP)</button>
-                            </div>
-                        </div>
+                var posGross = PosCart.Sum(x => x.Price);
+                var posNet = Math.Round(posGross / 1.12m, 2);
+                var posGst = posGross - posNet;
+                var posCogs = Math.Round(posNet * 0.55m, 2);
 
-                        @if (PosDualMrpPrompt is not null)
-                        {
-                            <div class="admin-alert warning" style="margin-top:18px;">
-                                <strong>Dual-MRP Pop-Up Detected (Scope Doc §4.2 SL-04):</strong> Two active FIFO lots exist for <strong>@PosDualMrpPrompt.ProductName</strong>. Select the lot being billed:
-                                <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
-                                    <button class="admin-button primary" @onclick="() => SelectPosLot(PosDualMrpPrompt.SellingPrice, true)">Oldest FIFO Lot #A · ₹@PosDualMrpPrompt.SellingPrice.ToString("N0") (Recommended)</button>
-                                    <button class="admin-button secondary" @onclick="() => SelectPosLot(PosDualMrpPrompt.Mrp + 500m, false)">Newer Lot #B · ₹@((PosDualMrpPrompt.Mrp + 500m).ToString("N0"))</button>
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Store Catalog Ready</small><strong>@PosCatalog.Count SKUs</strong><em class="ok">Barcode &amp; FIFO Linked</em></div>
+                    <div class="infra-kpi"><small>Counter Mode</small><strong>@PosMode.Split(' ')[0]</strong><em class="ok">@PosMode</em></div>
+                    <div class="infra-kpi"><small>Scanned Articles</small><strong>@PosCart.Count Items</strong><em class="@(PosCart.Count > 0 ? "ok" : "warn")">@(PosCart.Count > 0 ? "Ready to Bill" : "Idle Counter")</em></div>
+                    <div class="infra-kpi"><small>Counter Bill Total</small><strong>₹@posGross.ToString("N0")</strong><em class="ok">Incl. 12% GST + FIFO COGS</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Touch POS Counter — FIFO Scan &amp; Dual-MRP Guard</h2>
+                            <span>Live Counter</span>
+                        </div>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid">
+                                <label class="span-two">Select / Scan Garment Article (EAN / SKU)
+                                    <select @bind="PosSelectedSku">
+                                        @foreach (var item in PosCatalog)
+                                        {
+                                            <option value="@item.SkuCode">@item.BrandName — @item.ProductName (@item.SkuCode · ₹@item.SellingPrice.ToString("N0"))</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label>Transaction Mode
+                                    <select @bind="PosMode">
+                                        <option>Retail Sale (FIFO)</option>
+                                        <option>Normal Return (Verify Item)</option>
+                                        <option>Exchange</option>
+                                        <option>Damaged Return</option>
+                                    </select>
+                                </label>
+                                <div style="display:flex;align-items:end;">
+                                    <button class="admin-button gold" style="width:100%;" @onclick="ScanPosItem">Scan Article (Dual-MRP Check)</button>
                                 </div>
                             </div>
-                        }
+
+                            @if (PosDualMrpPrompt is not null)
+                            {
+                                <div class="admin-alert warning" style="margin-top:16px;">
+                                    <strong>Dual-MRP Lot Prompt Detected:</strong> Two active FIFO lots exist for <strong>@PosDualMrpPrompt.ProductName</strong>. Confirm the lot being billed:
+                                    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                                        <button class="admin-button primary" @onclick="() => SelectPosLot(PosDualMrpPrompt.SellingPrice, true)">Oldest FIFO Lot #A · ₹@PosDualMrpPrompt.SellingPrice.ToString("N0") (Recommended)</button>
+                                        <button class="admin-button secondary" @onclick="() => SelectPosLot(PosDualMrpPrompt.Mrp + 500m, false)">Newer Lot #B · ₹@((PosDualMrpPrompt.Mrp + 500m).ToString("N0"))</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
                     </section>
 
                     <section class="admin-panel">
                         <div class="admin-section-title"><div><span>BILL</span><h2>Active Counter Receipt (@PosMode)</h2></div></div>
                         @if (PosCart.Count == 0)
                         {
-                            <p style="color:#667085;">Scan an article on the left to test FIFO lot selection and Dual-MRP pop-up handling.</p>
+                            <p style="color:#64748b;margin:0;">Scan an article on the left to test FIFO lot selection, Dual-MRP pop-up handling, and automatic double-entry FinSys posting.</p>
                         }
                         else
                         {
@@ -534,9 +736,19 @@
                                     </tbody>
                                 </table>
                             </div>
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
-                                <strong>Total: ₹@PosCart.Sum(x => x.Price).ToString("N0")</strong>
-                                <button class="admin-button primary" @onclick="CompletePosBillAsync">Issue Counter Bill</button>
+
+                            <div class="vispl-accounting-preview">
+                                <div class="vispl-accounting-preview-title">Accounting Effect on Posting (POS → FinSys Auto-Journal)</div>
+                                <div class="vispl-accounting-row head"><span>GL Account</span><span>Debit (₹)</span><span>Credit (₹)</span></div>
+                                <div class="vispl-accounting-row"><span>DR · 1105 Cash / POS Clearing</span><strong>₹@posGross.ToString("N2")</strong><span>—</span></div>
+                                <div class="vispl-accounting-row"><span>CR · 4100 Retail Sales Revenue</span><span>—</span><strong>₹@posNet.ToString("N2")</strong></div>
+                                <div class="vispl-accounting-row"><span>CR · 2150 Output GST Payable (12%)</span><span>—</span><strong>₹@posGst.ToString("N2")</strong></div>
+                                <div class="vispl-accounting-row"><span>DR 5200 COGS / CR 1310 FIFO Stock</span><strong>₹@posCogs.ToString("N2")</strong><strong>₹@posCogs.ToString("N2")</strong></div>
+                            </div>
+
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+                                <strong style="font-size:1rem;color:#0f2048;">Total Payable: ₹@posGross.ToString("N0")</strong>
+                                <button class="admin-button primary" @onclick="CompletePosBillAsync">Issue Counter Bill &amp; Post GL →</button>
                             </div>
                         }
                     </section>
@@ -546,9 +758,16 @@
             @* ── 9. CRM LOYALTY & MARKETING CAMPAIGNS ──────────────────────────── *@
             else if (RequiredPortal == AccountPortal.Marketing)
             {
-                <div class="admin-tenant-layout">
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Active Campaigns</small><strong>@Snapshot.Campaigns.Count</strong><em class="ok">Omnichannel Web + POS</em></div>
+                    <div class="infra-kpi"><small>Rule Compliant</small><strong>@Snapshot.Campaigns.Count(c => c.RuleCompliant) / @Snapshot.Campaigns.Count</strong><em class="ok">Discount Caps Enforced</em></div>
+                    <div class="infra-kpi"><small>Core Schemes (≤15%)</small><strong>@Snapshot.Campaigns.Count(c => c.Classification == "Core")</strong><em class="ok">Evergreen Margin Guard</em></div>
+                    <div class="infra-kpi"><small>Fashion Schemes (≤45%)</small><strong>@Snapshot.Campaigns.Count(c => c.Classification == "Fashion")</strong><em class="ok">Seasonal Edit Cap</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
                     <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>PM-04</span><h2>Active Schemes (Core ≤ 15% vs. Fashion ≤ 45%)</h2></div></div>
+                        <div class="admin-section-title"><div><span>CRM</span><h2>Active Schemes (Core ≤ 15% vs. Fashion ≤ 45%)</h2></div></div>
                         <div class="admin-table-wrap">
                             <table class="audit-table">
                                 <thead><tr><th>Campaign</th><th>Class</th><th>Discount</th><th>Promo</th><th>Guardrail</th></tr></thead>
@@ -556,30 +775,35 @@
                                     @foreach (var c in Snapshot.Campaigns)
                                     {
                                         <tr>
-                                            <td><strong>@c.Name</strong><br /><small>@c.Channel</small></td>
+                                            <td><strong>@c.Name</strong><br /><small style="color:#64748b;">@c.Channel</small></td>
                                             <td><code>@c.Classification</code></td>
                                             <td><strong>@c.DiscountPercent%</strong></td>
                                             <td><code>@c.PromoCode</code></td>
-                                            <td>@(c.RuleCompliant ? "✓ Compliant" : "⚠ Blocked")</td>
+                                            <td><span class="vispl-status-pill @(c.RuleCompliant ? "ok" : "err")">@(c.RuleCompliant ? "✓ Compliant" : "⚠ Blocked")</span></td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </div>
                     </section>
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>NEW</span><h2>Launch Festival / Scheme Campaign</h2></div></div>
-                        <div class="admin-form-grid">
-                            <label class="span-two">Campaign Name<input @bind="MktName" /></label>
-                            <label>Garment Class
-                                <select @bind="MktClass">
-                                    <option value="Fashion">Fashion (Max 45%)</option>
-                                    <option value="Core">Core Evergreen (Max 15%)</option>
-                                </select>
-                            </label>
-                            <label>Discount (%)<input type="number" @bind="MktDiscount" /></label>
-                            <label class="span-two">Promo Code<input @bind="MktPromo" /></label>
-                            <div class="span-two"><button class="admin-button primary" @onclick="CreateCampaignAsync">Validate PM-04 &amp; Publish</button></div>
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Launch Scheme Campaign</h2>
+                            <span>Margin Guardrail</span>
+                        </div>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid">
+                                <label class="span-two">Campaign Name<input @bind="MktName" /></label>
+                                <label>Garment Class
+                                    <select @bind="MktClass">
+                                        <option value="Fashion">Fashion (Max 45%)</option>
+                                        <option value="Core">Core Evergreen (Max 15%)</option>
+                                    </select>
+                                </label>
+                                <label>Discount (%)<input type="number" @bind="MktDiscount" /></label>
+                                <label class="span-two">Promo Code<input @bind="MktPromo" /></label>
+                                <div class="span-two"><button class="admin-button primary" style="width:100%;" @onclick="CreateCampaignAsync">Validate &amp; Publish Campaign →</button></div>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -588,8 +812,15 @@
             @* ── 10. VENDOR / B2B BRAND PORTAL ─────────────────────────────────── *@
             else if (RequiredPortal == AccountPortal.Vendor)
             {
-                <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>B2B · SCOPED</span><h2>Brand-Scoped PO / SO Exchange &amp; Ranking (Allowed Brands: @AllowedBrandCodes)</h2></div></div>
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Scoped Purchase Orders</small><strong>@Snapshot.ProcurementOrders.Count</strong><em class="ok">Row-Level Brand Isolation</em></div>
+                    <div class="infra-kpi"><small>Ordered Units</small><strong>@Snapshot.ProcurementOrders.Sum(x => x.OrderedQty).ToString("N0")</strong><em class="ok">Active PO Book</em></div>
+                    <div class="infra-kpi"><small>Received Units</small><strong>@Snapshot.ProcurementOrders.Sum(x => x.ReceivedQty).ToString("N0")</strong><em class="ok">Verified Store GRN</em></div>
+                    <div class="infra-kpi"><small>Authorized Brand Scope</small><strong>@(AllowedBrandCodes == "*" ? "ALL" : AllowedBrandCodes)</strong><em class="ok">B2B Partner Tenant</em></div>
+                </div>
+
+                <section id="section-main" class="admin-panel">
+                    <div class="admin-section-title"><div><span>B2B · SCOPED</span><h2>Brand-Scoped PO / SO Exchange &amp; Dispatch Status (Allowed Brands: @AllowedBrandCodes)</h2></div></div>
                     <div class="admin-table-wrap">
                         <table class="audit-table">
                             <thead><tr><th>PO / SO</th><th>Brand &amp; Style</th><th>Store</th><th>Qty (Ord / Recv)</th><th>MRP</th><th>Status</th></tr></thead>
@@ -597,12 +828,12 @@
                                 @foreach (var po in Snapshot.ProcurementOrders)
                                 {
                                     <tr>
-                                        <td><strong>@po.PoNumber</strong><br /><small>SO: @(po.BrandSoNumber ?? "Pending")</small></td>
+                                        <td><strong>@po.PoNumber</strong><br /><small style="color:#64748b;">SO: @(po.BrandSoNumber ?? "Pending")</small></td>
                                         <td>@po.BrandName · @po.StyleCode</td>
                                         <td>@po.StoreCode</td>
-                                        <td>@po.OrderedQty / @po.ReceivedQty</td>
+                                        <td>@po.OrderedQty / <strong>@po.ReceivedQty</strong></td>
                                         <td>₹@po.Mrp.ToString("N0")</td>
-                                        <td><strong>@po.Status</strong></td>
+                                        <td><span class="vispl-status-pill @(po.Status == "GRN Posted" ? "ok" : "info")">@po.Status</span></td>
                                     </tr>
                                 }
                             </tbody>
@@ -611,10 +842,20 @@
                 </section>
             }
 
-            @* ── 11. FIXED ASSET MANAGEMENT (SEPARATE PORTAL §2.4) ─────────────── *@
+            @* ── 11. FIXED ASSET MANAGEMENT ────────────────────────────────────── *@
             else if (RequiredPortal == AccountPortal.AssetAdmin)
             {
-                <section class="admin-panel">
+                var operational = Snapshot.FixedAssets.Count(a => a.MaintenanceStatus == "Operational");
+                var openTickets = Snapshot.FixedAssets.Count - operational;
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Total Fixed Assets</small><strong>@Snapshot.FixedAssets.Count</strong><em class="ok">Stores &amp; Corporate HQ</em></div>
+                    <div class="infra-kpi"><small>Operational Units</small><strong>@operational</strong><em class="ok">In Service</em></div>
+                    <div class="infra-kpi"><small>Open Maintenance Tickets</small><strong>@openTickets</strong><em class="@(openTickets > 0 ? "warn" : "ok")">Breakdown Tracking</em></div>
+                    <div class="infra-kpi"><small>Active AMC Coverage</small><strong>@Snapshot.FixedAssets.Count(a => a.AmcStatus.Contains("Active", StringComparison.OrdinalIgnoreCase))</strong><em class="ok">Annual Maintenance Contracts</em></div>
+                </div>
+
+                <section id="section-main" class="admin-panel">
                     <div class="admin-section-title"><div><span>ASSETS</span><h2>Store &amp; HQ Fixed Asset Register (ACs, Computers, POS, Fixtures)</h2></div></div>
                     <div class="admin-table-wrap">
                         <table class="audit-table">
@@ -624,18 +865,18 @@
                                 {
                                     <tr>
                                         <td><code>@a.AssetTag</code></td>
-                                        <td><strong>@a.AssetName</strong><br /><small>@a.Category · S/N @a.SerialNumber</small></td>
+                                        <td><strong>@a.AssetName</strong><br /><small style="color:#64748b;">@a.Category · S/N @a.SerialNumber</small></td>
                                         <td>@a.StoreCode</td>
                                         <td>@a.AmcStatus</td>
-                                        <td><strong>@a.MaintenanceStatus</strong></td>
+                                        <td><span class="vispl-status-pill @(a.MaintenanceStatus == "Operational" ? "ok" : "warn")">@a.MaintenanceStatus</span></td>
                                         <td>
                                             @if (a.MaintenanceStatus == "Operational")
                                             {
-                                                <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Ticket Open")'>Log Ticket</button>
+                                                <button class="admin-button secondary" style="min-height:30px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Ticket Open")'>Log Ticket</button>
                                             }
                                             else
                                             {
-                                                <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Operational")'>Mark Resolved</button>
+                                                <button class="admin-button primary" style="min-height:30px;padding:0 10px;" @onclick='() => ToggleAssetAsync(a.Id, "Operational")'>Mark Resolved</button>
                                             }
                                         </td>
                                     </tr>
@@ -649,7 +890,17 @@
             @* ── 12. IT, IN-STORE SECURITY & AGENT-BASED REQUEST ROUTER ────────── *@
             else if (RequiredPortal == AccountPortal.SecurityIt)
             {
-                <div class="admin-tenant-layout">
+                var peakFootfall = Snapshot.SecurityEvents.Count > 0 ? Snapshot.SecurityEvents.Max(e => e.HourlyFootfall) : 0;
+                var highAlerts = Snapshot.SecurityEvents.Count(e => e.Severity.Equals("High", StringComparison.OrdinalIgnoreCase));
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Monitored Zones</small><strong>@Snapshot.SecurityEvents.Count</strong><em class="ok">AI Vision Telemetry</em></div>
+                    <div class="infra-kpi"><small>Peak Hourly Footfall</small><strong>@peakFootfall / hr</strong><em class="ok">Live Store Sensors</em></div>
+                    <div class="infra-kpi"><small>High-Severity Alerts</small><strong>@highAlerts</strong><em class="@(highAlerts > 0 ? "err" : "ok")">Security Escalations</em></div>
+                    <div class="infra-kpi"><small>Routed Tickets</small><strong>@Snapshot.RoutingTickets.Count</strong><em class="ok">Auto-Classified Requests</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split">
                     <section class="admin-panel">
                         <div class="admin-section-title"><div><span>AI VISION</span><h2>In-Store Footfall Positioning &amp; Security Alerts</h2></div></div>
                         <div class="admin-table-wrap">
@@ -659,34 +910,39 @@
                                     @foreach (var ev in Snapshot.SecurityEvents)
                                     {
                                         <tr>
-                                            <td><strong>@ev.StoreCode</strong><br /><small>@ev.ZoneName</small></td>
-                                            <td>@ev.HourlyFootfall</td>
+                                            <td><strong>@ev.StoreCode</strong><br /><small style="color:#64748b;">@ev.ZoneName</small></td>
+                                            <td><strong>@ev.HourlyFootfall</strong></td>
                                             <td>@ev.AlertType</td>
-                                            <td><code>@ev.Severity</code></td>
+                                            <td><span class="vispl-status-pill @(ev.Severity.Equals("High", StringComparison.OrdinalIgnoreCase) ? "err" : "warn")">@ev.Severity</span></td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </div>
                     </section>
-                    <section class="admin-panel">
-                        <div class="admin-section-title"><div><span>AGENT ROUTER</span><h2>Agent-Based Department Request Tracking (Table 8)</h2></div></div>
-                        <div class="admin-form-grid" style="margin-bottom:18px;">
-                            <label>Store<input @bind="SecStore" /></label>
-                            <label>Priority<select @bind="SecPriority"><option>High</option><option>Normal</option></select></label>
-                            <label class="span-two">Issue / Request Description (auto-routed to exact department)<input @bind="SecSummary" placeholder="e.g. Window mannequin light failed / PO mismatch / AC repair..." /></label>
-                            <div class="span-two"><button class="admin-button primary" @onclick="SubmitRoutedTicketAsync">Auto-Classify &amp; Route Request</button></div>
+                    <section class="admin-panel vispl-navy-card">
+                        <div class="vispl-navy-card-head">
+                            <h2>Department Request Router</h2>
+                            <span>Auto-Classify</span>
                         </div>
-                        <div class="admin-table-wrap">
-                            <table class="audit-table">
-                                <thead><tr><th>Ticket</th><th>Store</th><th>Summary</th><th>Routed To</th></tr></thead>
-                                <tbody>
-                                    @foreach (var t in Snapshot.RoutingTickets)
-                                    {
-                                        <tr><td><code>@t.TicketCode</code></td><td>@t.RaisedByStore</td><td>@t.Summary</td><td><strong>@t.RoutedDepartment</strong></td></tr>
-                                    }
-                                </tbody>
-                            </table>
+                        <div class="vispl-navy-card-body">
+                            <div class="admin-form-grid" style="margin-bottom:16px;">
+                                <label>Store<input @bind="SecStore" /></label>
+                                <label>Priority<select @bind="SecPriority"><option>High</option><option>Normal</option></select></label>
+                                <label class="span-two">Issue / Request Description<input @bind="SecSummary" placeholder="e.g. Window mannequin light failed / PO mismatch / AC repair…" /></label>
+                                <div class="span-two"><button class="admin-button primary" style="width:100%;" @onclick="SubmitRoutedTicketAsync">Auto-Classify &amp; Route Request →</button></div>
+                            </div>
+                            <div class="admin-table-wrap">
+                                <table class="audit-table">
+                                    <thead><tr><th>Ticket</th><th>Store</th><th>Summary</th><th>Routed To</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var t in Snapshot.RoutingTickets)
+                                        {
+                                            <tr><td><code>@t.TicketCode</code></td><td>@t.RaisedByStore</td><td>@t.Summary</td><td><span class="vispl-status-pill info">@t.RoutedDepartment</span></td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -695,7 +951,17 @@
             @* ── 13. CS STATUTORY COMPLIANCE & QUALITY (QC) ────────────────────── *@
             else if (RequiredPortal == AccountPortal.ComplianceQuality)
             {
-                <div class="admin-tenant-layout">
+                var filed = Snapshot.StatutoryFilings.Count(f => f.Status == "Filed");
+                var defects = Snapshot.QualityChecks.Sum(q => q.DefectCount);
+
+                <div class="infra-kpi-grid">
+                    <div class="infra-kpi"><small>Statutory Filings</small><strong>@Snapshot.StatutoryFilings.Count</strong><em class="ok">MCA · GST · TCS Calendar</em></div>
+                    <div class="infra-kpi"><small>Filed &amp; Compliant</small><strong>@filed / @Snapshot.StatutoryFilings.Count</strong><em class="@(filed == Snapshot.StatutoryFilings.Count ? "ok" : "warn")">Company Secretarial</em></div>
+                    <div class="infra-kpi"><small>QC Lots Inspected</small><strong>@Snapshot.QualityChecks.Count Lots</strong><em class="ok">Inbound Garment Audit</em></div>
+                    <div class="infra-kpi"><small>Defects Logged</small><strong>@defects pcs</strong><em class="@(defects > 0 ? "warn" : "ok")">Sample Inspection Results</em></div>
+                </div>
+
+                <div id="section-main" class="vispl-workspace-split equal">
                     <section class="admin-panel">
                         <div class="admin-section-title"><div><span>CS + FILING</span><h2>Company Secretarial &amp; Statutory Filing Agenda</h2></div></div>
                         <div class="admin-table-wrap">
@@ -708,9 +974,9 @@
                                             <td><code>@f.FilingCode</code><br /><strong>@f.Title</strong></td>
                                             <td>@f.Authority</td>
                                             <td>@f.DueDateUtc.ToString("dd MMM yyyy")</td>
-                                            <td><strong>@f.Status</strong></td>
+                                            <td><span class="vispl-status-pill @(f.Status == "Filed" ? "ok" : "warn")">@f.Status</span></td>
                                             <td>
-                                                <button class="admin-button @(f.Status == "Filed" ? "secondary" : "primary")" style="min-height:32px;padding:0 10px;"
+                                                <button class="admin-button @(f.Status == "Filed" ? "secondary" : "primary")" style="min-height:30px;padding:0 10px;"
                                                         @onclick='() => UpdateFilingAsync(f.Id, f.Status == "Filed" ? "Upcoming" : "Filed")'>
                                                     @(f.Status == "Filed" ? "Reopen" : "Mark Filed")
                                                 </button>
@@ -731,13 +997,13 @@
                                     {
                                         <tr>
                                             <td><code>@q.LotCode</code><br /><strong>@q.BrandName</strong> (@q.StyleCode)</td>
-                                            <td>@q.SampleSize / @q.DefectCount</td>
+                                            <td>@q.SampleSize / <strong>@q.DefectCount</strong></td>
                                             <td><code>@q.Grade</code></td>
-                                            <td><strong>@q.Decision</strong></td>
+                                            <td><span class="vispl-status-pill @(q.Decision == "Approved" ? "ok" : "warn")">@q.Decision</span></td>
                                             <td>
                                                 <div style="display:flex;gap:6px;">
-                                                    <button class="admin-button primary" style="min-height:32px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Approved")'>Pass</button>
-                                                    <button class="admin-button secondary" style="min-height:32px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Hold")'>Hold</button>
+                                                    <button class="admin-button primary" style="min-height:30px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Approved")'>Pass</button>
+                                                    <button class="admin-button secondary" style="min-height:30px;padding:0 10px;" @onclick='() => UpdateQcAsync(q.Id, "Hold")'>Hold</button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -756,7 +1022,7 @@
                 {
                     @if (HrmsSummary is not null)
                     {
-                        <div class="infra-kpi-grid" style="margin-bottom:20px;">
+                        <div class="infra-kpi-grid">
                             <div class="infra-kpi">
                                 <small>Active Workforce</small>
                                 <strong>@(HrmsSummary.IsLive ? HrmsSummary.ActiveEmployees.ToString("N0") : "—")</strong>
@@ -781,54 +1047,58 @@
 
                         @if (!HrmsSummary.IsLive)
                         {
-                            <div class="admin-alert warning" style="margin-bottom:20px;">
+                            <div class="admin-alert warning">
                                 <strong>HRMS Telemetry Notice:</strong> @HrmsSummary.StatusMessage
                             </div>
                         }
                     }
 
-                    <div class="admin-module-grid admin-module-grid-wide">
-                        <div class="admin-panel" style="margin:0;">
-                            <span class="admin-kicker">HRMS · SSO DEEP LINK</span>
-                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">8-Section Employee Master &amp; Org Chart</h2>
-                            <p style="margin:0 0 14px;color:#667085;">Encrypted PAN/Aadhaar, bank, education, previous employment and interactive org chart in VISPL HRMS.</p>
-                            <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/people")" target="_blank" rel="noopener">Open People Directory (SSO) ↗</a>
+                    <div id="section-main" class="portal-hub-grid" style="margin-bottom:16px;">
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">HRMS</span><span class="portal-badge">SSO Deep Link</span></div>
+                            <h2>8-Section Employee Master &amp; Org Chart</h2>
+                            <p>Encrypted PAN/Aadhaar, bank, education, previous employment, and interactive org chart in VISPL HRMS.</p>
+                            <div class="portal-card-foot">
+                                <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/people")" target="_blank" rel="noopener">Open People Directory (SSO) ↗</a>
+                            </div>
                         </div>
-                        <div class="admin-panel" style="margin:0;">
-                            <span class="admin-kicker">HRMS · PAYROLL &amp; LEAVE</span>
-                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Payroll, Attendance &amp; Leave Desk</h2>
-                            <p style="margin:0 0 14px;color:#667085;">Monthly payroll batches, grade structures, shift attendance, leave approvals and bank transfer advice.</p>
-                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">PAYROLL</span><span class="portal-badge">Leave &amp; Pay</span></div>
+                            <h2>Payroll, Attendance &amp; Leave Desk</h2>
+                            <p>Monthly payroll batches, grade structures, shift attendance, leave approvals, and bank transfer advice.</p>
+                            <div class="portal-card-foot" style="gap:8px;justify-content:flex-start;">
                                 <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/payroll")" target="_blank" rel="noopener">Payroll (SSO) ↗</a>
                                 <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/leave")" target="_blank" rel="noopener">Leave Queue (SSO) ↗</a>
                             </div>
                         </div>
-                        <div class="admin-panel" style="margin:0;">
-                            <span class="admin-kicker">HRMS · CAREERS &amp; ATS</span>
-                            <h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Recruitment &amp; Onboarding Pipeline</h2>
-                            <p style="margin:0 0 14px;color:#667085;">Integrated directly with <a href="/careers" style="text-decoration:underline;">kapson.com/careers</a> and 8-section candidate onboarding.</p>
-                            <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/recruitment")" target="_blank" rel="noopener">Open Recruitment ATS (SSO) ↗</a>
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">ATS</span><span class="portal-badge">Careers Sync</span></div>
+                            <h2>Recruitment &amp; Onboarding Pipeline</h2>
+                            <p>Integrated directly with <a href="/careers" style="text-decoration:underline;">kapson.com/careers</a> and 8-section candidate onboarding.</p>
+                            <div class="portal-card-foot">
+                                <a class="admin-button secondary" href="@Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/recruitment")" target="_blank" rel="noopener">Open Recruitment ATS (SSO) ↗</a>
+                            </div>
                         </div>
                     </div>
 
-                    <section class="admin-panel" style="margin-top:20px;">
+                    <section class="admin-panel">
                         <div class="admin-section-title">
                             <div>
-                                <span>PHASE 2 · GOVERNED SYNC</span>
+                                <span>GOVERNED SYNC</span>
                                 <h2>Org Masters Synced in VISPL HRMS (@SyncedLocations.Count Active Locations)</h2>
                             </div>
                             <small>@(LastMasterSync is { Succeeded: true } ? $"Last synced {LastMasterSync.SyncedUtc.ToLocalTime():HH:mm:ss} · {LastMasterSync.LocationsUpserted} stores" : "RS256 M2M · hrms.masters.sync")</small>
                         </div>
                         @if (SyncedLocations.Count == 0)
                         {
-                            <p style="margin:0;color:#667085;">No synced store locations loaded yet. Click <strong>Sync Stores, Company &amp; Cost Centres → HRMS</strong> above to push Kapson legal entity, physical store codes, and cost centres into VISPL HRMS.</p>
+                            <p style="margin:0;color:#64748b;">No synced store locations loaded yet. Click <strong>Sync Stores, Company &amp; Cost Centres → HRMS</strong> above to push Kapson legal entity, physical store codes, and cost centres into VISPL HRMS.</p>
                         }
                         else
                         {
-                            <div class="product-sizes">
+                            <div class="vispl-chip-list">
                                 @foreach (var loc in SyncedLocations)
                                 {
-                                    <span title="@(loc.Description ?? loc.Name)"><code>@loc.Code</code> · @loc.Name</span>
+                                    <span class="vispl-chip" title="@(loc.Description ?? loc.Name)"><code>@loc.Code</code> @loc.Name</span>
                                 }
                             </div>
                         }
@@ -836,23 +1106,42 @@
                 }
                 else
                 {
-                    <div class="admin-module-grid admin-module-grid-wide">
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · PROFILE</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">My Profile &amp; Store Shift</h2><p style="margin:0;color:#667085;">Signed in as <strong>@DisplayName</strong> · Store Scope: <code>@AllowedStoreCodes</code>.</p></div>
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · LEAVE &amp; PAY</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Attendance, Leave &amp; Payslips</h2><p style="margin:0;color:#667085;">Submit leave requests, inspect shift punches and download monthly payslips via mobile &amp; web.</p></div>
-                        <div class="admin-panel" style="margin:0;"><span class="admin-kicker">ESS · TEAM</span><h2 style="margin:12px 0 8px;font-family:Georgia,serif;">Reporting Manager Approvals</h2><p style="margin:0;color:#667085;">Approve or return direct-report leave &amp; attendance corrections for your store team.</p></div>
+                    <div class="infra-kpi-grid">
+                        <div class="infra-kpi"><small>Signed-In Associate</small><strong>@DisplayName</strong><em class="ok">Employee Self-Service</em></div>
+                        <div class="infra-kpi"><small>Assigned Store Scope</small><strong>@(AllowedStoreCodes == "*" ? "HQ / All" : AllowedStoreCodes)</strong><em class="ok">Shift Roster Linked</em></div>
+                        <div class="infra-kpi"><small>Payroll &amp; Payslips</small><strong>FY 2026-27</strong><em class="ok">VISPL HRMS Connected</em></div>
+                        <div class="infra-kpi"><small>Session Permissions</small><strong>@Permissions.Count Grants</strong><em class="ok">RBAC Verified</em></div>
+                    </div>
+
+                    <div id="section-main" class="portal-hub-grid">
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">PROFILE</span><span class="portal-badge">ESS</span></div>
+                            <h2>My Profile &amp; Store Shift</h2>
+                            <p>Signed in as <strong>@DisplayName</strong> · Store Scope: <code>@AllowedStoreCodes</code>.</p>
+                        </div>
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">LEAVE</span><span class="portal-badge">ESS</span></div>
+                            <h2>Attendance, Leave &amp; Payslips</h2>
+                            <p>Submit leave requests, inspect shift punches, and download monthly payslips via mobile &amp; web.</p>
+                        </div>
+                        <div class="portal-card">
+                            <div class="portal-card-top"><span class="portal-code">TEAM</span><span class="portal-badge">ESS</span></div>
+                            <h2>Reporting Manager Approvals</h2>
+                            <p>Approve or return direct-report leave and attendance corrections for your store team.</p>
+                        </div>
                     </div>
                 }
             }
 
-            <section class="admin-panel" style="margin-top:24px;">
+            <section id="section-rbac" class="admin-panel" style="margin-top:16px;">
                 <div class="admin-section-title">
                     <div><span>RBAC</span><h2>Active Claims &amp; Permissions Verified for This Session</h2></div>
                     <small>@Permissions.Count permission grants</small>
                 </div>
-                <div class="product-sizes">
+                <div class="vispl-chip-list">
                     @foreach (var p in Permissions)
                     {
-                        <span>@p</span>
+                        <span class="vispl-chip"><code>@p</code></span>
                     }
                 </div>
             </section>
@@ -869,7 +1158,6 @@
     private AccountPortal RequiredPortal;
     private bool IsPlatformAdmin;
     private bool IsAuthorizedForRoute;
-    private bool MenuOpen;
     private string DisplayName = string.Empty;
     private string AllowedBrandCodes = "*";
     private string AllowedStoreCodes = "*";
@@ -888,6 +1176,11 @@
     private bool IsDispatchingAccounting;
     private string? ActionNotice;
     private string ActionNoticeClass = "success";
+
+    // Filter state
+    private string ErpFilter = "all";
+    private string ErpSearch = string.Empty;
+    private string OpsFilter = "all";
 
     // Interactive Form State
     private string FinVoucherType = "Purchase Bill (Auto TCS)";
@@ -1072,7 +1365,7 @@
     {
         await PortalManager.ExecuteReplenishmentActionAsync(id);
         await RefreshSnapshotAsync();
-        Notify("Replenishment / IST decision executed under KAPSONS control (RP-07).");
+        Notify("Replenishment / IST decision executed under KAPSONS control.");
     }
 
     private async Task PostVoucherAsync()
@@ -1086,7 +1379,7 @@
     {
         var (sku, ean) = await PortalManager.GenerateOwnBrandProductionBatchAsync(ProdBrand, ProdCategory, ProdMaker, ProdQty, ProdBill);
         await RefreshSnapshotAsync();
-        Notify($"Auto-generated SKU series {sku} & EAN prefix {ean}*** (Direct manufacturer bill, no PO per AU-05).");
+        Notify($"Auto-generated SKU series {sku} & EAN prefix {ean}*** (Direct manufacturer bill, no PO).");
     }
 
     private async Task AddPspdAsync()
@@ -1171,20 +1464,20 @@
 
     private static (AccountPortal, string, string, string, string) ResolveMeta(string path) => path switch
     {
-        "/kapmanage/director" => (AccountPortal.Director, "DIRECTOR", "EXECUTIVE · WEBSITE ANALYTICS · KAPSONS NOW", "Director Executive & Digital Analytics", "Consolidated kapson.com revenue, KAPSONS NOW dark-store pilot telemetry, brand PSPD and new-store approvals."),
-        "/kapmanage/erp" => (AccountPortal.Erp, "ERP", "PHASE 1 MODULE #1 · PROCUREMENT & INVENTORY", "Merchandise, Procurement & Inventory ERP", "Brand PO ↔ SO exchange, ±tolerance receipt blocking (PR-10), 3-way rate/MRP match and bill-wise FIFO Lots."),
-        "/kapmanage/finance" => (AccountPortal.Finance, "FINSYS", "PHASE 1 MODULE #4 & #14 · VISPL FINSYS", "Accounts, Finance & Budgets (VISPL FinSys)", "Multi-currency Chart of Accounts, purchase bills with automatic 0.1% TCS, GRNI accruals and seasonal buying budgets."),
-        "/kapmanage/scm" => (AccountPortal.SupplyChain, "SCM", "PHASE 1 #2 + PHASE 2 #12, #13, #15, #16, #17", "Supply Chain, Warehouse & Own-Brand Production", "Warehouse-store clusters, automated own-brand EAN/SKU series generation (AU-03) and direct manufacturer billing without PO (AU-05)."),
-        "/kapmanage/ops" => (AccountPortal.Operations, "OPS", "STORE OPERATIONS · MOBILE KPIs · RP-07", "Store Operations & Auto-Replenishment Control", "Daily/weekly/yearly KPI governance, 45-day IST eligibility screener and KAPSONS-controlled replenishment engine."),
-        "/kapmanage/vm" => (AccountPortal.VisualMerchandising, "VM", "SCOPE DOC §5.2 · VM-01..VM-06", "Visual Merchandising & PSPD Studio", "Automated Per Square Foot Per Day (PSPD) profit calculator, floor layout grading and auditable mannequin/AI window approvals."),
-        "/kapmanage/projects" => (AccountPortal.Projects, "PROJECTS", "SCOPE DOC §5.1 · BD → PROJECTS → OPERATIONS", "Business Development & New-Store Projects", "Scientific location studies, AI location scoring, weekly opening checkpoints and 12-week Operations handover without re-entry."),
-        "/kapmanage/pos" => (AccountPortal.Pos, "POS", "PHASE 1 MODULE #5 & #10 · SL-01..SL-04", "Store & Touch POS Console", "Counter & touch billing enforcing FIFO lot deduction, Dual-MRP pop-up confirmation and verified returns/exchanges."),
-        "/kapmanage/marketing" => (AccountPortal.Marketing, "MARKETING", "PHASE 1 MODULE #6 & #7 · PM-04", "CRM Loyalty & Campaign Schemes", "Customer loyalty wallet rules and festival campaigns enforcing Core (low cap) vs. Fashion (higher cap) discount guardrails."),
-        "/kapmanage/vendor" => (AccountPortal.Vendor, "VENDOR", "PHASE 1 MODULE #11 · ROW-LEVEL SCOPED", "Vendor / B2B Brand Portal", "Brand-isolated PO/SO exchange, sell-through visibility and automated category-contact ranking alerts."),
-        "/kapmanage/assets" => (AccountPortal.AssetAdmin, "ASSETS", "SEPARATE PORTAL · SCOPE DOC §2.4", "Fixed Asset Management Portal", "Dedicated register for store ACs, computers, POS terminals, fixtures, AMC renewals and breakdown maintenance tickets."),
-        "/kapmanage/security" => (AccountPortal.SecurityIt, "SECURITY", "IT · SECURITY · SYSTEM TRACKING (§2.4, §5)", "IT, In-Store Security & AI Vision", "Customer positioning & footfall monitoring, AI object alerts and agent-based inter-department request routing."),
-        "/kapmanage/compliance" => (AccountPortal.ComplianceQuality, "COMPLIANCE", "CS + FILING & QUALITY FUNCTION (§2.4, §5)", "CS Statutory Compliance & Quality (QC)", "Company Secretarial & statutory filing calendar (MCA/GST/TCS) paired with inbound garment lot quality inspection."),
-        "/kapmanage/hr" => (AccountPortal.Hr, "HRMS", "PHASE 1 MODULE #3 · BUILT (kapson_hrms)", "HR & Payroll (kapson_hrms)", "8-section Employee Master, Recruitment, Onboarding, Attendance, Leave, Payroll, Loans and Org Chart."),
-        _ => (AccountPortal.Employee, "ESS", "STAFF SELF-SERVICE & MOBILE APP", "Employee Self-Service Portal", "Store and HQ employee profile, shift attendance, leave requests, payslips and reporting-manager approvals.")
+        "/kapmanage/director" => (AccountPortal.Director, "DIRECTOR", "EXECUTIVE · DIGITAL ANALYTICS · KAPSONS NOW", "Director Executive & Digital Analytics", "Consolidated kapson.com revenue, KAPSONS NOW dark-store pilot telemetry, brand PSPD, and new-store approvals."),
+        "/kapmanage/erp" => (AccountPortal.Erp, "ERP", "RETAIL ERP · PROCUREMENT & INVENTORY", "Merchandise, Procurement & Inventory ERP", "Brand PO ↔ SO exchange, tolerance receipt blocking, 3-way rate/MRP match, and bill-wise FIFO lots."),
+        "/kapmanage/finance" => (AccountPortal.Finance, "FINSYS", "ACCOUNTS, FINANCE & BUDGETS · VISPL FINSYS", "Accounts, Finance & Budgets (VISPL FinSys)", "Multi-currency Chart of Accounts, purchase bills with automatic 0.1% TCS, GRNI accruals, and unified GL reconciliation."),
+        "/kapmanage/scm" => (AccountPortal.SupplyChain, "SCM", "SUPPLY CHAIN · WMS · OWN-BRAND PRODUCTION", "Supply Chain, Warehouse & Own-Brand Production", "Warehouse-store clusters, automated own-brand EAN/SKU series generation, and direct manufacturer billing."),
+        "/kapmanage/ops" => (AccountPortal.Operations, "OPS", "STORE OPERATIONS · REPLENISHMENT CONTROL", "Store Operations & Auto-Replenishment Control", "Store KPI governance, 45-day inter-store transfer eligibility screener, and KAPSONS-controlled replenishment engine."),
+        "/kapmanage/vm" => (AccountPortal.VisualMerchandising, "VM", "VISUAL MERCHANDISING · PSPD STUDIO", "Visual Merchandising & PSPD Studio", "Automated Per Square Foot Per Day (PSPD) profit calculator, floor layout grading, and auditable mannequin/AI window approvals."),
+        "/kapmanage/projects" => (AccountPortal.Projects, "PROJECTS", "BUSINESS DEVELOPMENT · STORE EXPANSION", "Business Development & New-Store Projects", "Scientific location studies, AI location scoring, weekly opening checkpoints, and 12-week Operations handover."),
+        "/kapmanage/pos" => (AccountPortal.Pos, "POS", "STORE & TOUCH POS · FIFO BILLING", "Store & Touch POS Console", "Counter and touch billing enforcing FIFO lot deduction, Dual-MRP pop-up confirmation, and verified returns/exchanges."),
+        "/kapmanage/marketing" => (AccountPortal.Marketing, "MARKETING", "CRM LOYALTY & CAMPAIGN SCHEMES", "CRM Loyalty & Campaign Schemes", "Customer loyalty wallet rules and festival campaigns enforcing Core vs. Fashion discount margin guardrails."),
+        "/kapmanage/vendor" => (AccountPortal.Vendor, "VENDOR", "VENDOR / B2B BRAND PORTAL · ROW-SCOPED", "Vendor / B2B Brand Portal", "Brand-isolated PO/SO exchange, sell-through visibility, and automated category-contact dispatch updates."),
+        "/kapmanage/assets" => (AccountPortal.AssetAdmin, "ASSETS", "FIXED ASSET & AMC GOVERNANCE", "Fixed Asset Management Portal", "Dedicated register for store ACs, computers, POS terminals, fixtures, AMC renewals, and maintenance tickets."),
+        "/kapmanage/security" => (AccountPortal.SecurityIt, "SECURITY", "IT · IN-STORE SECURITY · AI VISION", "IT, In-Store Security & AI Vision", "Customer positioning and footfall monitoring, AI alerts, and agent-based inter-department request routing."),
+        "/kapmanage/compliance" => (AccountPortal.ComplianceQuality, "COMPLIANCE", "STATUTORY COMPLIANCE & QUALITY (QC)", "CS Statutory Compliance & Quality (QC)", "Company Secretarial & statutory filing calendar (MCA/GST/TCS) paired with inbound garment lot quality inspection."),
+        "/kapmanage/hr" => (AccountPortal.Hr, "HRMS", "HR, PAYROLL & WORKFORCE · VISPL HRMS", "HR & Payroll (VISPL HRMS)", "8-section Employee Master, Recruitment ATS, Onboarding, Attendance, Leave, Payroll, Loans, and Org Chart."),
+        _ => (AccountPortal.Employee, "ESS", "EMPLOYEE SELF-SERVICE · STAFF WORKSPACE", "Employee Self-Service Portal", "Store and HQ employee profile, shift attendance, leave requests, payslips, and reporting-manager approvals.")
     };
 }

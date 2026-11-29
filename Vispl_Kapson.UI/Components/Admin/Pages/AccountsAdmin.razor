@@ -5,46 +5,52 @@
 @inject IEnterpriseAccessRoleService RoleService
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>Enterprise Accounts | Kapson Admin</PageTitle>
+<PageTitle>Enterprise Accounts | Kapson Enterprise ERP</PageTitle>
 
 <div class="admin-app">
     <AdminNav ActivePage="accounts" />
     <main class="admin-page">
         <div class="admin-page-heading">
-            <div>
-                <span class="admin-kicker">IDENTITY &amp; ACCESS · ENHANCED FROM KAPSON HRMS</span>
-                <h1>Enterprise &amp; partner accounts</h1>
-                <p>Provision portal-isolated identities across ERP/FinSys, HR, Store Ops, POS, Vendor B2B, Assets and Employee mobile — with Scope Doc §4.4 non-name username validation, org scopes and DB Mobile API access toggles.</p>
+            <div class="vispl-banner-head">
+                <div class="vispl-banner-icon" aria-hidden="true">ID</div>
+                <div>
+                    <span class="admin-kicker">IDENTITY &amp; ACCESS GOVERNANCE · ZONE B</span>
+                    <h1>Enterprise &amp; Partner Accounts</h1>
+                    <p>Provision portal-isolated identities across ERP, FinSys, HR, Store Ops, POS, Vendor B2B, Assets, and Employee workspaces — with opaque non-name User ID validation, org scopes, and DB Mobile API gates.</p>
+                    <div class="vispl-banner-pills">
+                        <span class="vispl-meta-pill navy">KapsonEnterpriseAuthDb</span>
+                        <span class="vispl-meta-pill green">● @Accounts.Count @SelectedPortal Accounts</span>
+                        <span class="vispl-meta-pill">Strict Portal Isolation</span>
+                    </div>
+                </div>
             </div>
-            <button class="admin-button primary" type="button" @onclick="NewAccount">Create account</button>
+            <button class="admin-button gold" type="button" @onclick="NewAccount">+ Create Account</button>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
 
-        <div class="access-context-bar">
-            <label>
-                <span>Licensed client</span>
-                <select value="@SelectedTenantKey" @onchange="TenantChangedAsync">
-                    @foreach (var t in Tenants)
-                    {
-                        <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
-                    }
-                </select>
-            </label>
-            <div class="access-portal-switch" role="group" aria-label="Account portal" style="flex-wrap:wrap;">
+        <div class="vispl-filter-bar">
+            <span class="vispl-filter-label">Client</span>
+            <select aria-label="Licensed client" value="@SelectedTenantKey" @onchange="TenantChangedAsync">
+                @foreach (var t in Tenants)
+                {
+                    <option value="@t.TenantKey">@t.DisplayName (@t.TenantKey)</option>
+                }
+            </select>
+            <span class="vispl-filter-label" style="margin-left:6px;">Portal</span>
+            <div class="vispl-pill-group wrap" role="group" aria-label="Account portal">
                 @foreach (var p in PortalRegistry.ClientManageablePortals)
                 {
-                    <button type="button" class="@(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
+                    <button type="button" class="vispl-pill-btn @(SelectedPortal == p ? "active" : null)" @onclick="() => SetPortalAsync(p)">@p</button>
                 }
             </div>
-            <span class="access-context-summary"><strong>@Accounts.Count</strong> @SelectedPortal accounts</span>
         </div>
 
         <div class="access-management-layout">
             <section class="admin-panel access-list-panel">
                 <div class="admin-section-title">
-                    <div><span>01</span><h2>@SelectedPortal accounts</h2></div>
-                    <a href="/kapmanage/admin/roles?tenant=@SelectedTenantKey&amp;portal=@SelectedPortal">Manage roles →</a>
+                    <div><span>@Accounts.Count</span><h2>@SelectedPortal Accounts</h2></div>
+                    <a class="admin-button secondary" style="min-height:30px;padding:0 10px;" href="/kapmanage/admin/roles?tenant=@SelectedTenantKey&amp;portal=@SelectedPortal">Manage Roles →</a>
                 </div>
 
                 @if (Accounts.Count == 0)
@@ -77,68 +83,69 @@
                 }
             </section>
 
-            <section class="admin-panel access-editor-panel">
-                <div class="admin-section-title">
-                    <div><span>02</span><h2>@(SelectedAccount is null ? "Create non-name account" : "Account & scope details")</h2></div>
+            <section class="admin-panel vispl-navy-card access-editor-panel">
+                <div class="vispl-navy-card-head">
+                    <h2>@(SelectedAccount is null ? "Provision Non-Name Account" : $"Edit Account · {SelectedAccount.UserName}")</h2>
+                    <span>@SelectedPortal Portal</span>
                 </div>
-
-                @if (SelectedAccount is null)
-                {
-                    <EditForm Model="CreateModel" OnValidSubmit="CreateAsync">
-                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
-                        <div class="access-form-intro">
-                            <span>@SelectedPortal portal · Scope §4.4 Enforced</span>
-                            <p>Usernames cannot contain the person's name (use codes like <code>KPS-ERP-0109</code> or <code>KPS-VND-0409</code>).</p>
-                        </div>
-                        <div class="admin-form-grid">
-                            <label>Display name<InputText @bind-Value="CreateModel.DisplayName" placeholder="e.g. Regional Buyer" /></label>
-                            <label>Opaque User ID<InputText @bind-Value="CreateModel.UserName" placeholder="KPS-ERP-0109" /></label>
-                            <label>Email<InputText @bind-Value="CreateModel.Email" type="email" /></label>
-                            <label>Employee No. (optional)<InputText @bind-Value="CreateModel.EmployeeNumber" placeholder="EMP-1042" /></label>
-                            <label>Allowed Companies<InputText @bind-Value="CreateModel.AllowedCompanyCodes" placeholder="KAPSON-RETAIL" /></label>
-                            <label>Allowed Stores (* = all)<InputText @bind-Value="CreateModel.AllowedStoreCodes" placeholder="* or STR-CHD-01" /></label>
-                            <label>Allowed Brands (* = all)<InputText @bind-Value="CreateModel.AllowedBrandCodes" placeholder="* or tommy-hilfiger,puma" /></label>
-                            <label>Allowed FY<InputText @bind-Value="CreateModel.AllowedFinancialYears" placeholder="FY2026-27" /></label>
-                            <label class="span-two">Temporary password<InputText @bind-Value="CreateModel.TemporaryPassword" type="password" placeholder="Min 10 chars, upper, lower, digit, symbol" /></label>
-                        </div>
-                        <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="CreateModel.RoleIds" />
-                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.IsActive" /><span>Account active immediately</span></label>
-                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token (DB Gate)</span></label>
-                        <div class="admin-form-actions admin-form-gap">
-                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Create secure account</button>
-                        </div>
-                    </EditForm>
-                }
-                else
-                {
-                    <EditForm Model="UpdateModel" OnValidSubmit="UpdateAsync">
-                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
-                        <div class="access-account-identity">
-                            <span class="access-avatar large">@Initials(SelectedAccount.DisplayName)</span>
-                            <div><strong>@SelectedAccount.UserName</strong><small>@SelectedAccount.Portal portal · @SelectedAccount.TenantKey</small></div>
-                        </div>
-                        <div class="admin-form-grid">
-                            <label>Display name<InputText @bind-Value="UpdateModel.DisplayName" /></label>
-                            <label>Email<InputText @bind-Value="UpdateModel.Email" type="email" /></label>
-                            <label>Allowed Companies<InputText @bind-Value="UpdateModel.AllowedCompanyCodes" /></label>
-                            <label>Allowed Stores<InputText @bind-Value="UpdateModel.AllowedStoreCodes" /></label>
-                            <label>Allowed Brands<InputText @bind-Value="UpdateModel.AllowedBrandCodes" /></label>
-                            <label>Allowed FY<InputText @bind-Value="UpdateModel.AllowedFinancialYears" /></label>
-                        </div>
-                        <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="UpdateModel.RoleIds" />
-                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.IsActive" /><span>Account active</span></label>
-                        <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token</span></label>
-                        <div class="admin-form-actions admin-form-gap">
-                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Save changes</button>
-                            <button class="admin-button secondary" type="button" @onclick="ToggleActiveAsync" disabled="@IsSaving">@(SelectedAccount.IsActive ? "Disable" : "Enable")</button>
-                            <button class="admin-button secondary" type="button" @onclick="ToggleMobileAsync" disabled="@IsSaving">@(SelectedAccount.MobileAccessEnabled ? "Revoke Mobile API" : "Grant Mobile API")</button>
-                            @if (SelectedAccount.IsLocked)
-                            {
-                                <button class="admin-button secondary" type="button" @onclick="UnlockAsync">Unlock</button>
-                            }
-                        </div>
-                    </EditForm>
-                }
+                <div class="vispl-navy-card-body">
+                    @if (SelectedAccount is null)
+                    {
+                        <EditForm Model="CreateModel" OnValidSubmit="CreateAsync">
+                            <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                            <div class="admin-alert warning" style="margin-bottom:14px;">
+                                <strong>Opaque User ID Policy:</strong> Usernames cannot contain the person's name. Use department-scoped codes such as <code>KPS-ERP-0109</code> or <code>KPS-FIN-0205</code>.
+                            </div>
+                            <div class="admin-form-grid">
+                                <label>Display name<InputText @bind-Value="CreateModel.DisplayName" placeholder="e.g. Regional Buyer" /></label>
+                                <label>Opaque User ID<InputText @bind-Value="CreateModel.UserName" placeholder="KPS-ERP-0109" /></label>
+                                <label>Email<InputText @bind-Value="CreateModel.Email" type="email" /></label>
+                                <label>Employee No. (optional)<InputText @bind-Value="CreateModel.EmployeeNumber" placeholder="EMP-1042" /></label>
+                                <label>Allowed Companies<InputText @bind-Value="CreateModel.AllowedCompanyCodes" placeholder="KAPSON-RETAIL" /></label>
+                                <label>Allowed Stores (* = all)<InputText @bind-Value="CreateModel.AllowedStoreCodes" placeholder="* or STR-CHD-01" /></label>
+                                <label>Allowed Brands (* = all)<InputText @bind-Value="CreateModel.AllowedBrandCodes" placeholder="* or tommy-hilfiger,puma" /></label>
+                                <label>Allowed FY<InputText @bind-Value="CreateModel.AllowedFinancialYears" placeholder="FY2026-27" /></label>
+                                <label class="span-two">Temporary password<InputText @bind-Value="CreateModel.TemporaryPassword" type="password" placeholder="Min 10 chars, upper, lower, digit, symbol" /></label>
+                            </div>
+                            <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="CreateModel.RoleIds" />
+                            <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.IsActive" /><span>Account active immediately</span></label>
+                            <label class="admin-check access-active-check"><InputCheckbox @bind-Value="CreateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token (DB Gate)</span></label>
+                            <div class="admin-form-actions admin-form-gap">
+                                <button class="admin-button primary" type="submit" disabled="@IsSaving">Create Secure Account →</button>
+                            </div>
+                        </EditForm>
+                    }
+                    else
+                    {
+                        <EditForm Model="UpdateModel" OnValidSubmit="UpdateAsync">
+                            <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                            <div class="access-account-identity">
+                                <span class="access-avatar large">@Initials(SelectedAccount.DisplayName)</span>
+                                <div><strong>@SelectedAccount.UserName</strong><small>@SelectedAccount.Portal portal · @SelectedAccount.TenantKey</small></div>
+                            </div>
+                            <div class="admin-form-grid">
+                                <label>Display name<InputText @bind-Value="UpdateModel.DisplayName" /></label>
+                                <label>Email<InputText @bind-Value="UpdateModel.Email" type="email" /></label>
+                                <label>Allowed Companies<InputText @bind-Value="UpdateModel.AllowedCompanyCodes" /></label>
+                                <label>Allowed Stores<InputText @bind-Value="UpdateModel.AllowedStoreCodes" /></label>
+                                <label>Allowed Brands<InputText @bind-Value="UpdateModel.AllowedBrandCodes" /></label>
+                                <label>Allowed FY<InputText @bind-Value="UpdateModel.AllowedFinancialYears" /></label>
+                            </div>
+                            <AccessRolePicker Roles="Roles" Portal="SelectedPortal" @bind-SelectedRoleIds="UpdateModel.RoleIds" />
+                            <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.IsActive" /><span>Account active</span></label>
+                            <label class="admin-check access-active-check"><InputCheckbox @bind-Value="UpdateModel.MobileAccessEnabled" /><span>Allow Mobile / POS API Token</span></label>
+                            <div class="admin-form-actions admin-form-gap">
+                                <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Changes →</button>
+                                <button class="admin-button secondary" type="button" @onclick="ToggleActiveAsync" disabled="@IsSaving">@(SelectedAccount.IsActive ? "Disable" : "Enable")</button>
+                                <button class="admin-button secondary" type="button" @onclick="ToggleMobileAsync" disabled="@IsSaving">@(SelectedAccount.MobileAccessEnabled ? "Revoke Mobile API" : "Grant Mobile API")</button>
+                                @if (SelectedAccount.IsLocked)
+                                {
+                                    <button class="admin-button secondary" type="button" @onclick="UnlockAsync">Unlock</button>
+                                }
+                            </div>
+                        </EditForm>
+                    }
+                </div>
             </section>
         </div>
     </main>
@@ -273,4 +280,3 @@
     private static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
 }
-

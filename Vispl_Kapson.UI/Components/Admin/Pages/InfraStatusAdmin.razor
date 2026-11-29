@@ -3,21 +3,28 @@
 @attribute [Authorize(Policy = PlatformPolicies.PlatformAdmin)]
 @inject IInfraDiagnosticsManager DiagnosticsManager
 
-<PageTitle>4-DB &amp; Vispl_Kapson Architecture | Kapson Admin</PageTitle>
+<PageTitle>4-DB &amp; Infra Health | Kapson Enterprise ERP</PageTitle>
 
 <div class="admin-app">
     <AdminNav ActivePage="infra" />
     <main class="admin-page">
         <div class="admin-page-heading">
-            <div>
-                <span class="admin-kicker">VISPL_KAPSON N-TIER ARCHITECTURE · 4-DB SEPARATION</span>
-                <h1>4-DB Separation &amp; Scalability Status</h1>
-                <p>Live diagnostics across the physically isolated Customer vs. Enterprise databases, Vispl_Kapson 16-project layered topology, Redis/Memory cache provider, DB-gated Mobile API switches, and Kubernetes/VMSS readiness probes.</p>
+            <div class="vispl-banner-head">
+                <div class="vispl-banner-icon" aria-hidden="true">IN</div>
+                <div>
+                    <span class="admin-kicker">VISPL_KAPSON N-TIER ARCHITECTURE · 4-DB SEPARATION</span>
+                    <h1>4-DB Separation &amp; Scalability Status</h1>
+                    <p>Live diagnostics across the physically isolated Customer vs. Enterprise databases, Vispl_Kapson 16-project layered topology, Redis/Memory cache provider, DB-gated Mobile API switches, and Kubernetes/VMSS readiness probes.</p>
+                    <div class="vispl-banner-pills">
+                        <span class="vispl-meta-pill navy">2-Zone · 4-DB Architecture</span>
+                        <span class="vispl-meta-pill green">● Live SQL &amp; M2M Probes</span>
+                    </div>
+                </div>
             </div>
-            <div class="admin-heading-actions">
-                <button type="button" class="admin-button secondary" @onclick="RefreshAsync" disabled="@IsRefreshing">@(IsRefreshing ? "Refreshing..." : "Refresh Live Telemetry ↻")</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="admin-button secondary" @onclick="RefreshAsync" disabled="@IsRefreshing">@(IsRefreshing ? "Refreshing…" : "Refresh Live Telemetry ↻")</button>
                 <a class="admin-button secondary" href="/health/live" target="_blank">/health/live ↗</a>
-                <a class="admin-button primary" href="/health/ready" target="_blank">/health/ready ↗</a>
+                <a class="admin-button gold" href="/health/ready" target="_blank">/health/ready ↗</a>
             </div>
         </div>
 
@@ -30,18 +37,18 @@
                 <div class="infra-kpi"><small>Zone B · ErpDb (16 Portals)</small><strong>All ERP Schemas</strong><em class="@(Diag.ErpDbHealthy ? "ok" : "warn")">@(Diag.ErpDbHealthy ? "Connected" : "Unreachable")</em></div>
             </div>
 
-            <section class="admin-panel" style="margin-bottom:20px;">
+            <section class="admin-panel" style="margin-bottom:16px;">
                 <div class="admin-section-title">
                     <div>
-                        <span>OBSERVABILITY · PHASES 0–4</span>
+                        <span>ENTERPRISE OBSERVABILITY &amp; OUTBOX HEALTH</span>
                         <h2>Cross-Service Integration &amp; Outbox Health</h2>
                     </div>
-                    <div class="admin-heading-actions">
-                        <a class="admin-button secondary" href="/kapmanage/finance">VISPL FinSys Ledger ↗</a>
-                        <a class="admin-button secondary" href="/kapmanage/hr">HRMS Hub ↗</a>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <a class="admin-button secondary" style="min-height:30px;padding:0 10px;" href="/kapmanage/finance">VISPL FinSys Ledger ↗</a>
+                        <a class="admin-button secondary" style="min-height:30px;padding:0 10px;" href="/kapmanage/hr">HRMS Hub ↗</a>
                     </div>
                 </div>
-                <div class="infra-kpi-grid" style="margin-bottom:16px;">
+                <div class="infra-kpi-grid" style="margin-bottom:14px;">
                     <div class="infra-kpi">
                         <small>VISPL HRMS Federation</small>
                         <strong>@(Diag.HrmsReachable ? $"{Diag.HrmsActiveEmployees} active staff" : "Offline / Fault-Isolated")</strong>
@@ -65,6 +72,7 @@
                 </div>
                 <div class="admin-table-wrap">
                     <table class="audit-table">
+                        <thead><tr><th>Telemetry Dimension</th><th>Live Diagnostic Detail</th></tr></thead>
                         <tbody>
                             <tr><td><strong>Distributed Tracing</strong></td><td><code>X-Correlation-ID</code> active on Storefront, <code>/kapmanage</code>, OIDC IdP, FinSys API, Careers BFF, and VISPL HRMS</td></tr>
                             <tr><td><strong>Unified FinSys Totals (kapson)</strong></td><td>DR <strong>₹@Diag.FinSysTotalDebits.ToString("N2")</strong> · CR <strong>₹@Diag.FinSysTotalCredits.ToString("N2")</strong> (@(Diag.FinSysIsBalanced ? "Balanced across HRMS + Retail ERP" : "Check ledger"))</td></tr>
@@ -75,35 +83,45 @@
                 </div>
             </section>
 
-            <div class="admin-tenant-layout">
-                <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>PREP</span><h2>Scalability &amp; Auth Layer Switches</h2></div></div>
-                    <div class="admin-table-wrap">
-                        <table class="audit-table">
-                            <tbody>
-                                <tr><td><strong>Solution Format</strong></td><td><code>Vispl_Kapson.sln</code> (16 canonical Vispl N-tier projects)</td></tr>
-                                <tr><td><strong>Dedicated Auth Layer</strong></td><td><code>Vispl_Kapson.Identity</code> (2-DB Separation + Separate JWT Signing Keys)</td></tr>
-                                <tr><td><strong>Cache Provider</strong></td><td><code>@Diag.CacheProvider</code></td></tr>
-                                <tr><td><strong>Kubernetes Layer Prep</strong></td><td><code>infra/azure/modules/scale-aks.bicep</code> + <code>infra/k8s/helm/</code></td></tr>
-                                <tr><td><strong>VM Scale Set (VMSS)</strong></td><td><code>infra/azure/modules/scale-vmss.bicep</code> + stateless cookies</td></tr>
-                                <tr><td><strong>Management Routing</strong></td><td><code>@Diag.ManagementEntryUrl</code> (changeable anytime)</td></tr>
-                                <tr><td><strong>Environment</strong></td><td><code>@Diag.EnvironmentName</code></td></tr>
-                            </tbody>
-                        </table>
+            <div class="vispl-workspace-split equal">
+                <section class="admin-panel vispl-navy-card">
+                    <div class="vispl-navy-card-head">
+                        <h2>Scalability &amp; Auth Layer Switches</h2>
+                        <span>Production Topology</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <div class="admin-table-wrap">
+                            <table class="audit-table">
+                                <tbody>
+                                    <tr><td><strong>Solution Format</strong></td><td><code>Vispl_Kapson.sln</code> (16 canonical Vispl N-tier projects)</td></tr>
+                                    <tr><td><strong>Dedicated Auth Layer</strong></td><td><code>Vispl_Kapson.Identity</code> (2-DB Separation + Separate JWT Signing Keys)</td></tr>
+                                    <tr><td><strong>Cache Provider</strong></td><td><code>@Diag.CacheProvider</code></td></tr>
+                                    <tr><td><strong>Kubernetes Layer Prep</strong></td><td><code>infra/azure/modules/scale-aks.bicep</code> + <code>infra/k8s/helm/</code></td></tr>
+                                    <tr><td><strong>VM Scale Set (VMSS)</strong></td><td><code>infra/azure/modules/scale-vmss.bicep</code> + stateless cookies</td></tr>
+                                    <tr><td><strong>Management Routing</strong></td><td><code>@Diag.ManagementEntryUrl</code> (changeable anytime)</td></tr>
+                                    <tr><td><strong>Environment</strong></td><td><code>@Diag.EnvironmentName</code></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </section>
 
-                <section class="admin-panel">
-                    <div class="admin-section-title"><div><span>LAYERS</span><h2>Vispl_Kapson Fundamental Layers</h2></div></div>
-                    <ul style="line-height:1.85;color:#45516a;font-size:.84rem;padding-left:18px;margin:0;">
-                        <li><code>Vispl_Kapson.Identity</code> — Dedicated 2-DB Auth &amp; 16-Portal RBAC Layer</li>
-                        <li><code>Vispl_Kapson.VO</code> &amp; <code>Vispl_Kapson.Contracts</code> — Domain VOs &amp; DTOs</li>
-                        <li><code>Vispl_Kapson.DL.ITF</code> &amp; <code>Vispl_Kapson.DL</code> — 4-DB Persistence &amp; Redis Prep</li>
-                        <li><code>Vispl_Kapson.BM.ITF</code> &amp; <code>Vispl_Kapson.BM</code> — Business Rules (PSPD, IST, TCS, PM-04)</li>
-                        <li><code>Vispl_Kapson.Composition</code> — Single Modular Monolith DI Composition Root</li>
-                        <li><code>Vispl_Kapson.UIVM</code>, <code>Vispl_Kapson.UI</code>, <code>Vispl_Kapson.Resx</code> — Presentation &amp; Localization</li>
-                        <li><code>Vispl_Kapson.Api</code>, <code>Vispl_Kapson.Mobile.Client</code>, <code>Vispl_Kapson.Worker</code>, <code>Vispl_Kapson.Host</code></li>
-                    </ul>
+                <section class="admin-panel vispl-navy-card">
+                    <div class="vispl-navy-card-head">
+                        <h2>Vispl_Kapson Fundamental Layers</h2>
+                        <span>16-Project N-Tier</span>
+                    </div>
+                    <div class="vispl-navy-card-body">
+                        <ul style="line-height:1.85;color:#334155;font-size:.82rem;padding-left:18px;margin:0;">
+                            <li><code>Vispl_Kapson.Identity</code> — Dedicated 2-DB Auth &amp; 16-Portal RBAC Layer</li>
+                            <li><code>Vispl_Kapson.VO</code> &amp; <code>Vispl_Kapson.Contracts</code> — Domain VOs &amp; DTOs</li>
+                            <li><code>Vispl_Kapson.DL.ITF</code> &amp; <code>Vispl_Kapson.DL</code> — 4-DB Persistence &amp; Redis Prep</li>
+                            <li><code>Vispl_Kapson.BM.ITF</code> &amp; <code>Vispl_Kapson.BM</code> — Business Rules (PSPD, IST, TCS, PM-04)</li>
+                            <li><code>Vispl_Kapson.Composition</code> — Single Modular Monolith DI Composition Root</li>
+                            <li><code>Vispl_Kapson.UIVM</code>, <code>Vispl_Kapson.UI</code>, <code>Vispl_Kapson.Resx</code> — Presentation &amp; Localization</li>
+                            <li><code>Vispl_Kapson.Api</code>, <code>Vispl_Kapson.Mobile.Client</code>, <code>Vispl_Kapson.Worker</code>, <code>Vispl_Kapson.Host</code></li>
+                        </ul>
+                    </div>
                 </section>
             </div>
         }

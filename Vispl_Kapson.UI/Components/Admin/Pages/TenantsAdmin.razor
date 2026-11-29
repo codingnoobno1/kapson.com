@@ -4,25 +4,39 @@
 @inject IEnterpriseAccessAccountService AccessService
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>Clients, Domains &amp; Mobile API Gates | Kapson Admin</PageTitle>
+<PageTitle>Clients, Domains &amp; Mobile API Gates | Kapson Enterprise ERP</PageTitle>
 
 <div class="admin-app">
     <AdminNav ActivePage="tenants" />
     <main class="admin-page">
         <div class="admin-page-heading">
-            <div>
-                <span class="admin-kicker">PLATFORM ADMINISTRATION · DB-DRIVEN CHANNEL GATES</span>
-                <h1>Clients, domains &amp; Mobile API switches</h1>
-                <p>Control storefront &amp; management domains (changeable from <code>/kapmanage</code> to <code>manage.kapson.com</code>), enable/disable portals, and gate Mobile &amp; POS APIs directly in SQL.</p>
+            <div class="vispl-banner-head">
+                <div class="vispl-banner-icon" aria-hidden="true">CL</div>
+                <div>
+                    <span class="admin-kicker">PLATFORM ADMINISTRATION · DB-DRIVEN CHANNEL GATES</span>
+                    <h1>Clients, Domains &amp; Mobile API Switches</h1>
+                    <p>Control storefront &amp; management domains (changeable from <code>/kapmanage</code> to <code>manage.kapson.com</code>), enable or disable portals, and gate Mobile &amp; POS APIs directly in SQL.</p>
+                    <div class="vispl-banner-pills">
+                        <span class="vispl-meta-pill navy">Zone B · EnterpriseAuthDb</span>
+                        <span class="vispl-meta-pill green">● @Tenants.Count Licensed Clients</span>
+                    </div>
+                </div>
             </div>
-            <button class="admin-button primary" type="button" @onclick="NewTenant">Add client</button>
+            <button class="admin-button gold" type="button" @onclick="NewTenant">+ Add Client</button>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(StatusMessage)) { <div class="admin-alert @StatusClass">@StatusMessage</div> }
 
+        <div class="infra-kpi-grid">
+            <div class="infra-kpi"><small>Licensed Clients</small><strong>@Tenants.Count</strong><em class="ok">@Tenants.Count(t => t.IsActive) active licences</em></div>
+            <div class="infra-kpi"><small>Active Portals (Selected)</small><strong>@CountEnabledPortals(Editor) / 17</strong><em class="ok">Channel Feature Gates</em></div>
+            <div class="infra-kpi"><small>Mobile &amp; POS APIs</small><strong>@((Editor.CustomerMobileApiEnabled ? 1 : 0) + (Editor.EnterpriseMobileApiEnabled ? 1 : 0) + (Editor.PosApiEnabled ? 1 : 0)) / 3 Enabled</strong><em class="ok">DB-Driven Runtime Switches</em></div>
+            <div class="infra-kpi"><small>Username Policy</small><strong>@(Editor.EnforceNonNameUsernames ? "Opaque IDs" : "Standard")</strong><em class="ok">Enterprise Identity Policy</em></div>
+        </div>
+
         <div class="admin-tenant-layout">
             <section class="admin-panel">
-                <div class="admin-section-title"><div><span>@Tenants.Count</span><h2>Licensed clients</h2></div></div>
+                <div class="admin-section-title"><div><span>@Tenants.Count</span><h2>Licensed Clients</h2></div></div>
                 <div class="admin-tenant-list">
                     @foreach (var t in Tenants)
                     {
@@ -38,54 +52,59 @@
                 </div>
             </section>
 
-            <section class="admin-panel">
-                <div class="admin-section-title"><div><span>CFG</span><h2>Domain, Portal &amp; Mobile API Policy</h2></div></div>
-                <EditForm Model="Editor" OnValidSubmit="SaveAsync">
-                    <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
-                    <div class="admin-form-grid">
-                        <label>Tenant key<InputText @bind-Value="Editor.TenantKey" disabled="@IsExisting" /></label>
-                        <label>Company display name<InputText @bind-Value="Editor.DisplayName" /></label>
-                        <label>Primary Storefront Domain<InputText @bind-Value="Editor.PrimaryDomain" placeholder="kapson.com" /></label>
-                        <label>Management Custom Domain (optional)<InputText @bind-Value="Editor.ManagementDomain" placeholder="manage.kapson.com (leave empty for /kapmanage)" /></label>
-                        <label>Management Path Prefix<InputText @bind-Value="Editor.ManagementPath" placeholder="/kapmanage" /></label>
-                        <label>Time Zone<InputText @bind-Value="Editor.TimeZoneId" /></label>
-                        <label>Min Mobile App Version<InputText @bind-Value="Editor.MinimumMobileAppVersion" /></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.IsActive" /><span>Client licence is active</span></label>
-                    </div>
+            <section class="admin-panel vispl-navy-card">
+                <div class="vispl-navy-card-head">
+                    <h2>Domain, Portal &amp; Mobile API Policy</h2>
+                    <span>@(IsExisting ? Editor.TenantKey : "New Client")</span>
+                </div>
+                <div class="vispl-navy-card-body">
+                    <EditForm Model="Editor" OnValidSubmit="SaveAsync">
+                        <DataAnnotationsValidator /><ValidationSummary class="admin-validation" />
+                        <div class="admin-form-grid">
+                            <label>Tenant key<InputText @bind-Value="Editor.TenantKey" disabled="@IsExisting" /></label>
+                            <label>Company display name<InputText @bind-Value="Editor.DisplayName" /></label>
+                            <label>Primary Storefront Domain<InputText @bind-Value="Editor.PrimaryDomain" placeholder="kapson.com" /></label>
+                            <label>Management Custom Domain (optional)<InputText @bind-Value="Editor.ManagementDomain" placeholder="manage.kapson.com (leave empty for /kapmanage)" /></label>
+                            <label>Management Path Prefix<InputText @bind-Value="Editor.ManagementPath" placeholder="/kapmanage" /></label>
+                            <label>Time Zone<InputText @bind-Value="Editor.TimeZoneId" /></label>
+                            <label>Min Mobile App Version<InputText @bind-Value="Editor.MinimumMobileAppVersion" /></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.IsActive" /><span>Client licence is active</span></label>
+                        </div>
 
-                    <h3 class="admin-subheading">Enabled Portals in /kapmanage (All 16 Scope Doc Portals)</h3>
-                    <div class="admin-form-grid">
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.StorefrontEnabled" /><span>Public Storefront (kapson.com)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.CareersEnabled" /><span>Careers Microsite (/careers)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.DirectorPortalEnabled" /><span>Director &amp; Digital Analytics (/director)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.ErpPortalEnabled" /><span>Merchandise, Procurement &amp; ERP (/erp)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.FinancePortalEnabled" /><span>Accounts, Finance &amp; FinSys (/finance)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.SupplyChainPortalEnabled" /><span>Supply Chain, WMS &amp; Production (/scm)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.OperationsPortalEnabled" /><span>Store Operations &amp; KPIs (/ops)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.VmPortalEnabled" /><span>Visual Merchandising &amp; PSPD (/vm)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.ProjectsPortalEnabled" /><span>BD &amp; New-Store Projects (/projects)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.PosPortalEnabled" /><span>Store &amp; Touch POS (/pos)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.MarketingPortalEnabled" /><span>CRM Loyalty &amp; Campaigns (/marketing)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.VendorPortalEnabled" /><span>Vendor / B2B Portal (/vendor)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.AssetsPortalEnabled" /><span>Fixed Asset Management (/assets)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.SecurityItPortalEnabled" /><span>IT, Security &amp; AI Vision (/security)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.CompliancePortalEnabled" /><span>CS Compliance &amp; Quality (/compliance)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.HrPortalEnabled" /><span>HR &amp; Payroll Portal (/hr)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.EmployeePortalEnabled" /><span>Employee Self-Service (/ess)</span></label>
-                    </div>
+                        <h3 class="admin-subheading">Enabled Portals in /kapmanage</h3>
+                        <div class="admin-form-grid">
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.StorefrontEnabled" /><span>Public Storefront (kapson.com)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.CareersEnabled" /><span>Careers Microsite (/careers)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.DirectorPortalEnabled" /><span>Director &amp; Digital Analytics (/director)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.ErpPortalEnabled" /><span>Merchandise, Procurement &amp; ERP (/erp)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.FinancePortalEnabled" /><span>Accounts, Finance &amp; FinSys (/finance)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.SupplyChainPortalEnabled" /><span>Supply Chain, WMS &amp; Production (/scm)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.OperationsPortalEnabled" /><span>Store Operations &amp; KPIs (/ops)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.VmPortalEnabled" /><span>Visual Merchandising &amp; PSPD (/vm)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.ProjectsPortalEnabled" /><span>BD &amp; New-Store Projects (/projects)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.PosPortalEnabled" /><span>Store &amp; Touch POS (/pos)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.MarketingPortalEnabled" /><span>CRM Loyalty &amp; Campaigns (/marketing)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.VendorPortalEnabled" /><span>Vendor / B2B Portal (/vendor)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.AssetsPortalEnabled" /><span>Fixed Asset Management (/assets)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.SecurityItPortalEnabled" /><span>IT, Security &amp; AI Vision (/security)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.CompliancePortalEnabled" /><span>CS Compliance &amp; Quality (/compliance)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.HrPortalEnabled" /><span>HR &amp; Payroll Portal (/hr)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.EmployeePortalEnabled" /><span>Employee Self-Service (/ess)</span></label>
+                        </div>
 
-                    <h3 class="admin-subheading">DB-Gated Mobile App API Layer &amp; Security</h3>
-                    <div class="admin-form-grid">
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.CustomerMobileApiEnabled" /><span>Customer Mobile App API (/api/store/v1/mobile/*)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.EnterpriseMobileApiEnabled" /><span>Enterprise Mobile API (/api/mobile/v1/*)</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.PosApiEnabled" /><span>POS Counter &amp; Touch API</span></label>
-                        <label class="admin-check"><InputCheckbox @bind-Value="Editor.EnforceNonNameUsernames" /><span>Enforce Non-Name Usernames (Scope Doc §4.4)</span></label>
-                    </div>
+                        <h3 class="admin-subheading">DB-Gated Mobile App API Layer &amp; Security</h3>
+                        <div class="admin-form-grid">
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.CustomerMobileApiEnabled" /><span>Customer Mobile App API (/api/store/v1/mobile/*)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.EnterpriseMobileApiEnabled" /><span>Enterprise Mobile API (/api/mobile/v1/*)</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.PosApiEnabled" /><span>POS Counter &amp; Touch API</span></label>
+                            <label class="admin-check"><InputCheckbox @bind-Value="Editor.EnforceNonNameUsernames" /><span>Enforce Non-Name Usernames (Opaque IDs)</span></label>
+                        </div>
 
-                    <div class="admin-form-actions admin-form-gap">
-                        <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Client &amp; API Policy</button>
-                    </div>
-                </EditForm>
+                        <div class="admin-form-actions admin-form-gap">
+                            <button class="admin-button primary" type="submit" disabled="@IsSaving">Save Client &amp; API Policy →</button>
+                        </div>
+                    </EditForm>
+                </div>
             </section>
         </div>
     </main>
@@ -146,5 +165,12 @@
     }
 
     private async Task RefreshAsync() => Tenants = await AccessService.GetTenantsAsync();
-}
 
+    private static int CountEnabledPortals(TenantChannelPolicyDto p) =>
+        (p.StorefrontEnabled ? 1 : 0) + (p.CareersEnabled ? 1 : 0) + (p.DirectorPortalEnabled ? 1 : 0) +
+        (p.ErpPortalEnabled ? 1 : 0) + (p.FinancePortalEnabled ? 1 : 0) + (p.SupplyChainPortalEnabled ? 1 : 0) +
+        (p.OperationsPortalEnabled ? 1 : 0) + (p.VmPortalEnabled ? 1 : 0) + (p.ProjectsPortalEnabled ? 1 : 0) +
+        (p.PosPortalEnabled ? 1 : 0) + (p.MarketingPortalEnabled ? 1 : 0) + (p.VendorPortalEnabled ? 1 : 0) +
+        (p.AssetsPortalEnabled ? 1 : 0) + (p.SecurityItPortalEnabled ? 1 : 0) + (p.CompliancePortalEnabled ? 1 : 0) +
+        (p.HrPortalEnabled ? 1 : 0) + (p.EmployeePortalEnabled ? 1 : 0);
+}

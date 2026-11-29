@@ -1,14 +1,30 @@
 ﻿@page "/kapmanage/access-denied"
 @page "/admin/access-denied"
 
-<PageTitle>Access Denied | Kapson Management</PageTitle>
-<main class="not-found-page">
-    <span class="admin-kicker">STRICT RBAC ENFORCED</span>
-    <h1>Access denied</h1>
-    <p>Your account does not hold the portal or permission grant required for this route.</p>
-    <div style="display:flex;gap:12px;">
-        <a class="admin-button primary" href="/kapmanage">Back to /kapmanage</a>
-        <a class="admin-button secondary" href="/">Go to kapson.com</a>
-    </div>
-</main>
+<PageTitle>Access Denied | Kapson Enterprise ERP</PageTitle>
 
+<div class="vispl-access-shell">
+    <section class="vispl-access-card">
+        <div class="vispl-navy-card-head">
+            <h2>KAPSON ERP · Access Control</h2>
+            <span>Strict RBAC</span>
+        </div>
+        <div class="vispl-access-card-body">
+            <div class="vispl-banner-head">
+                <div class="vispl-banner-icon" aria-hidden="true">🔒</div>
+                <div>
+                    <span class="admin-kicker">STRICT RBAC ENFORCED</span>
+                    <h1>Access denied</h1>
+                </div>
+            </div>
+            <p>
+                Your enterprise account does not hold the portal assignment or permission grant required for this route.
+                Contact your Platform Administrator if you require expanded workspace privileges.
+            </p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;padding-top:6px;">
+                <a class="admin-button primary" href="/kapmanage">Back to /kapmanage →</a>
+                <a class="admin-button secondary" href="/">Go to kapson.com ↗</a>
+            </div>
+        </div>
+    </section>
+</div>

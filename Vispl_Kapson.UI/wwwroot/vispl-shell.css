@@ -1,0 +1,1401 @@
+/* ============================================================================
+   VISPL Enterprise Shell & Design System (aligned with VISPL FinSys reference)
+   Top 56px Navy Command Bar · 232px Persistent Sidebar · 40px Cyan MDI Tab Bar
+   Left-Accented White Page Banners · Top-Bordered KPI Tiles · Navy Data Tables
+   ============================================================================ */
+
+:root {
+    --vispl-navy-950: #0f2048;
+    --vispl-navy-900: #163066;
+    --vispl-navy-800: #1c3d80;
+    --vispl-navy-700: #254ea0;
+    --vispl-gold: #f5c531;
+    --vispl-gold-dark: #d4a112;
+    --vispl-cyan: #1ea8dc;
+    --vispl-cyan-dark: #148ec0;
+    --vispl-canvas: #eef2f7;
+    --vispl-surface: #ffffff;
+    --vispl-border: #dbe3ef;
+    --vispl-border-strong: #c8d3e4;
+    --vispl-ink: #152546;
+    --vispl-muted: #64748b;
+    --vispl-blue: #1d5bbf;
+    --vispl-green: #159947;
+    --vispl-amber: #e89d13;
+    --vispl-red: #d92d20;
+    --vispl-sky-soft: #eaf3ff;
+}
+
+/* ── Desktop ERP Shell Grid ──────────────────────────────────────────────── */
+.admin-app {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: 56px 40px minmax(calc(100vh - 96px), 1fr);
+    min-height: 100vh;
+    background: var(--vispl-canvas);
+    color: var(--vispl-ink);
+    overflow-x: clip;
+    font-size: 13.5px;
+}
+
+/* ── 1. Top 56px Deep Navy Command Bar ───────────────────────────────────── */
+.vispl-topbar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: 56px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: linear-gradient(90deg, var(--vispl-navy-950) 0%, var(--vispl-navy-900) 45%, var(--vispl-navy-800) 100%);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(10, 22, 52, 0.24);
+}
+
+.vispl-burger {
+    display: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+}
+
+.vispl-brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 176px;
+    color: #fff;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.vispl-brand-emblem {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, #ffd859 0%, #eab317 100%);
+    color: var(--vispl-navy-950);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.25rem;
+    font-weight: 800;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.vispl-brand-text {
+    display: grid;
+    line-height: 1.05;
+}
+
+.vispl-brand-text strong {
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #fff;
+}
+
+.vispl-brand-text strong span {
+    color: var(--vispl-gold);
+    font-weight: 600;
+}
+
+.vispl-brand-text small {
+    margin-top: 2px;
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: rgba(219, 232, 255, 0.72);
+    text-transform: uppercase;
+}
+
+.vispl-global-search {
+    position: relative;
+    flex: 0 1 200px;
+    min-width: 120px;
+}
+
+.vispl-global-search svg {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+    stroke: rgba(219, 232, 255, 0.72);
+    fill: none;
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+.vispl-global-search input {
+    width: 100%;
+    height: 34px;
+    padding: 0 12px 0 32px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.11);
+    color: #fff;
+    font-size: 0.78rem;
+    outline: none;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.vispl-global-search input::placeholder {
+    color: rgba(219, 232, 255, 0.66);
+}
+
+.vispl-global-search input:focus {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: var(--vispl-gold);
+}
+
+.vispl-topbar-context {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+    flex-wrap: nowrap;
+}
+
+.vispl-ctx-pill {
+    display: grid;
+    gap: 1px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.vispl-ctx-pill small {
+    font-size: 0.54rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: rgba(214, 228, 255, 0.72);
+    text-transform: uppercase;
+}
+
+.vispl-ctx-pill strong {
+    font-size: 0.73rem;
+    font-weight: 750;
+    color: #fff;
+}
+
+.vispl-ctx-pill.gold {
+    background: var(--vispl-gold);
+    border-color: var(--vispl-gold);
+}
+
+.vispl-ctx-pill.gold small {
+    color: rgba(20, 42, 92, 0.78);
+}
+
+.vispl-ctx-pill.gold strong {
+    color: var(--vispl-navy-950);
+    font-weight: 850;
+}
+
+.vispl-ctx-switcher {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    height: 36px;
+    min-width: 142px;
+    max-width: 162px;
+    padding: 3px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(245, 197, 49, 0.56);
+    background: rgba(11, 24, 56, 0.78);
+    line-height: 1.05;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.vispl-ctx-switcher small {
+    font-size: 0.52rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: var(--vispl-gold);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.vispl-ctx-switcher select {
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    height: 17px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    outline: none;
+    cursor: pointer;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.vispl-ctx-switcher select option,
+.vispl-ctx-switcher select optgroup {
+    background: var(--vispl-navy-950);
+    color: #fff;
+}
+
+.vispl-topbar-user {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 8px 4px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.vispl-user-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--vispl-gold);
+    color: var(--vispl-navy-950);
+    font-size: 0.72rem;
+    font-weight: 850;
+    letter-spacing: 0.02em;
+}
+
+.vispl-user-meta {
+    display: grid;
+    line-height: 1.15;
+    padding-right: 4px;
+}
+
+.vispl-user-meta strong {
+    font-size: 0.74rem;
+    font-weight: 750;
+    color: #fff;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vispl-user-meta small {
+    font-size: 0.62rem;
+    color: rgba(214, 228, 255, 0.75);
+}
+
+.vispl-signout-btn {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffd5d8;
+    font-size: 0.7rem;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vispl-signout-btn:hover {
+    background: #c92a38;
+    border-color: #c92a38;
+    color: #fff;
+}
+
+/* ── 2. Persistent 232px Left Sidebar ────────────────────────────────────── */
+.vispl-sidebar {
+    grid-column: 1;
+    grid-row: 2 / -1;
+    position: sticky;
+    top: 56px;
+    height: calc(100vh - 56px);
+    overflow-y: auto;
+    background: var(--vispl-surface);
+    border-right: 1px solid var(--vispl-border);
+    padding: 12px 0 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    z-index: 30;
+}
+
+.vispl-sidebar::-webkit-scrollbar { width: 5px; }
+.vispl-sidebar::-webkit-scrollbar-thumb { background: #d4dce8; border-radius: 999px; }
+
+.vispl-nav-group {
+    display: grid;
+    gap: 2px;
+}
+
+.vispl-nav-heading {
+    padding: 4px 16px 5px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #8b97ab;
+    text-transform: uppercase;
+}
+
+.vispl-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    color: #364560;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vispl-nav-item:hover {
+    background: #f4f7fc;
+    color: var(--vispl-navy-900);
+}
+
+.vispl-nav-item.active {
+    background: var(--vispl-sky-soft);
+    color: var(--vispl-blue);
+    font-weight: 750;
+}
+
+.vispl-nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--vispl-blue);
+}
+
+.vispl-nav-ico {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: #f1f5fb;
+    color: #4b5e80;
+    flex-shrink: 0;
+}
+
+.vispl-nav-item.active .vispl-nav-ico {
+    background: var(--vispl-blue);
+    color: #fff;
+}
+
+.vispl-nav-badge {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    background: #eef2f8;
+    color: #526380;
+}
+
+.vispl-nav-item.active .vispl-nav-badge {
+    background: #d5e6ff;
+    color: var(--vispl-navy-800);
+}
+
+.vispl-sidebar-footer {
+    margin-top: auto;
+    padding: 12px 16px 0;
+    border-top: 1px solid #edf1f7;
+    display: grid;
+    gap: 6px;
+}
+
+.vispl-sidebar-footer a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: #f5f8fc;
+    border: 1px solid #e2e8f2;
+    color: var(--vispl-navy-800);
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.vispl-sidebar-footer a:hover {
+    border-color: var(--vispl-navy-800);
+    background: #edf3fc;
+}
+
+/* ── 3. MDI Tab Bar Strip (40px, Cyan Active Pill) ───────────────────────── */
+.vispl-tabbar {
+    grid-column: 2;
+    grid-row: 2;
+    height: 40px;
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #e6edf6;
+    border-bottom: 1px solid #d3deec;
+}
+
+.vispl-tabs-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+}
+
+.vispl-tab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 29px;
+    padding: 0 13px;
+    border-radius: 7px 7px 0 0;
+    font-size: 0.73rem;
+    font-weight: 750;
+    color: #465773;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid #cfdbea;
+    border-bottom: 0;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.vispl-tab-pill:hover {
+    background: #fff;
+    color: var(--vispl-navy-900);
+}
+
+.vispl-tab-pill.active {
+    background: linear-gradient(135deg, var(--vispl-cyan) 0%, var(--vispl-cyan-dark) 100%);
+    border-color: var(--vispl-cyan-dark);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(20, 142, 192, 0.28);
+}
+
+.vispl-tabbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.7rem;
+    color: #5b6d8a;
+    white-space: nowrap;
+}
+
+.vispl-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+    display: inline-block;
+}
+
+/* ── 4. Workspace Canvas & VISPL Page Banner Card ────────────────────────── */
+.admin-app > .admin-page {
+    grid-column: 2;
+    grid-row: 3;
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    padding: 16px 24px 64px;
+}
+
+.vispl-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px;
+    font-size: 0.72rem;
+    color: #6b7b96;
+    font-weight: 600;
+}
+
+.vispl-breadcrumb strong {
+    color: var(--vispl-blue);
+    font-weight: 700;
+}
+
+/* Automatic VISPL Banner Transformation for ALL Admin & Portal pages */
+.admin-app .admin-page-heading {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 18px 22px;
+    margin-bottom: 16px;
+    background: var(--vispl-surface);
+    border: 1px solid var(--vispl-border);
+    border-left: 4px solid var(--vispl-navy-800);
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(20, 42, 92, 0.05);
+}
+
+.admin-app .admin-page-heading > div:first-child:not(.vispl-banner-head) {
+    display: grid;
+    gap: 4px;
+}
+
+.admin-app h1:focus,
+.admin-app h1:focus-visible,
+.vertex-login-shell h1:focus,
+.vertex-login-shell h1:focus-visible {
+    outline: none;
+}
+
+.vertex-login-intro .login-slide-caption h1 {
+    color: #ffffff;
+}
+
+.admin-app .admin-kicker {
+    color: #6e7f9d;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+}
+
+.admin-app .admin-page-heading h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(1.38rem, 2vw, 1.78rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--vispl-navy-950);
+    line-height: 1.18;
+}
+
+.admin-app .admin-page-heading p {
+    max-width: 780px;
+    margin: 2px 0 0;
+    font-size: 0.8rem;
+    color: var(--vispl-muted);
+    line-height: 1.5;
+}
+
+.vispl-banner-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    flex: 1 1 460px;
+    min-width: 0;
+}
+
+.vispl-banner-head > div:not(.vispl-banner-icon) {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.vispl-banner-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, var(--vispl-navy-900), var(--vispl-navy-700));
+    color: var(--vispl-gold);
+    font-size: 1.15rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    box-shadow: 0 6px 14px rgba(22, 48, 102, 0.22);
+}
+
+.vispl-banner-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.vispl-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    background: #f1f5fb;
+    border: 1px solid #dce4f0;
+    color: #364765;
+}
+
+.vispl-meta-pill.navy {
+    background: var(--vispl-navy-900);
+    border-color: var(--vispl-navy-900);
+    color: #fff;
+}
+
+.vispl-meta-pill.green {
+    background: #e8f8ef;
+    border-color: #bde7cf;
+    color: #117a3f;
+}
+
+.vispl-meta-pill.amber {
+    background: #fff7e2;
+    border-color: #f3d58c;
+    color: #9e6200;
+}
+
+/* ── 5. VISPL Action Buttons (Deep Navy, Gold, Crisp Outline) ────────────── */
+.admin-app .admin-button {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 750;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.admin-app .admin-button.primary {
+    background: linear-gradient(180deg, var(--vispl-navy-800), var(--vispl-navy-900));
+    border: 1px solid var(--vispl-navy-950);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(22, 48, 102, 0.22);
+}
+
+.admin-app .admin-button.primary:hover {
+    background: var(--vispl-navy-700);
+    transform: translateY(-1px);
+}
+
+.admin-app .admin-button.gold {
+    background: linear-gradient(180deg, #ffd44d, var(--vispl-gold));
+    border: 1px solid #dca911;
+    color: var(--vispl-navy-950);
+    box-shadow: 0 2px 6px rgba(212, 161, 18, 0.28);
+}
+
+.admin-app .admin-button.gold:hover {
+    background: #f0bc1f;
+    transform: translateY(-1px);
+}
+
+.admin-app .admin-button.secondary {
+    background: #fff;
+    border: 1px solid var(--vispl-border-strong);
+    color: var(--vispl-ink);
+}
+
+.admin-app .admin-button.secondary:hover {
+    background: #f5f8fd;
+    border-color: var(--vispl-navy-700);
+}
+
+/* ── 6. Signature Top-Bordered Color-Coded KPI Cards ─────────────────────── */
+.admin-app .infra-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.admin-app .infra-kpi {
+    position: relative;
+    padding: 14px 16px;
+    background: var(--vispl-surface);
+    border: 1px solid var(--vispl-border);
+    border-top: 3px solid var(--vispl-blue);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(20, 42, 92, 0.04);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.admin-app .infra-kpi:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(20, 42, 92, 0.08);
+}
+
+.admin-app .infra-kpi:nth-child(5n+1) { border-top-color: var(--vispl-blue); }
+.admin-app .infra-kpi:nth-child(5n+2) { border-top-color: var(--vispl-green); }
+.admin-app .infra-kpi:nth-child(5n+3) { border-top-color: var(--vispl-amber); }
+.admin-app .infra-kpi:nth-child(5n+4) { border-top-color: var(--vispl-red); }
+.admin-app .infra-kpi:nth-child(5n+5) { border-top-color: var(--vispl-cyan); }
+
+.admin-app .infra-kpi small {
+    display: block;
+    color: #6d7d99;
+    font-size: 0.64rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.admin-app .infra-kpi strong {
+    display: block;
+    margin-top: 6px;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.42rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--vispl-navy-950);
+    line-height: 1.15;
+}
+
+.admin-app .infra-kpi em {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 8px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-style: normal;
+    font-size: 0.67rem;
+    font-weight: 750;
+}
+
+.admin-app .infra-kpi em.ok {
+    color: #0e7a3d;
+    background: #e6f7ee;
+}
+
+.admin-app .infra-kpi em.warn {
+    color: #a65f00;
+    background: #fff4da;
+}
+
+.admin-app .infra-kpi em.err {
+    color: #b91c1c;
+    background: #feecef;
+}
+
+/* ── 7. VISPL Alert Strips (Tinted Callouts with Colored Left Bar) ───────── */
+.admin-app .admin-alert {
+    padding: 11px 15px;
+    margin-bottom: 12px;
+    border-radius: 9px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    border-left-width: 4px;
+}
+
+.admin-app .admin-alert.success {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    border-left-color: #10b981;
+    color: #065f46;
+}
+
+.admin-app .admin-alert.warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    border-left-color: #f59e0b;
+    color: #92400e;
+}
+
+.admin-app .admin-alert.error {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    border-left-color: #e11d48;
+    color: #9f1239;
+}
+
+/* ── 8. VISPL Panels, Navy Headers, Filter Strips & Data Tables ──────────── */
+.admin-app .admin-panel {
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    background: var(--vispl-surface);
+    border: 1px solid var(--vispl-border);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(20, 42, 92, 0.04);
+}
+
+.admin-app .admin-panel.vispl-navy-card {
+    padding: 0;
+    overflow: hidden;
+}
+
+.vispl-navy-card-head {
+    padding: 13px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: linear-gradient(90deg, var(--vispl-navy-900), var(--vispl-navy-800));
+    color: #fff;
+    border-bottom: 2px solid var(--vispl-gold);
+}
+
+.vispl-navy-card-head h2 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 750;
+    color: #fff;
+}
+
+.vispl-navy-card-head span {
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: var(--vispl-gold);
+    text-transform: uppercase;
+}
+
+.vispl-navy-card-body {
+    padding: 18px 20px;
+}
+
+.admin-app .admin-section-title {
+    margin-bottom: 14px;
+    padding-bottom: 11px;
+    border-bottom: 1px solid #edf1f7;
+}
+
+.admin-app .admin-section-title span {
+    min-width: 30px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: #edf3fc;
+    color: var(--vispl-navy-800);
+    font-size: 0.64rem;
+    font-weight: 850;
+}
+
+.admin-app .admin-section-title h2 {
+    font-size: 0.96rem;
+    font-weight: 750;
+    color: var(--vispl-navy-950);
+}
+
+/* Inline Filter Strip (matching VISPL FinSys Item Groups / GRN / Stock Summary) */
+.vispl-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background: var(--vispl-surface);
+    border: 1px solid var(--vispl-border);
+    border-radius: 10px;
+}
+
+.vispl-filter-label {
+    font-size: 0.64rem;
+    font-weight: 850;
+    letter-spacing: 0.1em;
+    color: #7c8ba6;
+    text-transform: uppercase;
+}
+
+.vispl-pill-group {
+    display: inline-flex;
+    padding: 2px;
+    background: #edf2f8;
+    border-radius: 8px;
+    gap: 2px;
+}
+
+.vispl-pill-btn {
+    padding: 5px 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #4b5c78;
+    font-size: 0.73rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vispl-pill-btn.active {
+    background: #fff;
+    color: var(--vispl-navy-950);
+    box-shadow: 0 1px 4px rgba(20, 42, 92, 0.12);
+}
+
+.vispl-filter-bar input,
+.vispl-filter-bar select {
+    height: 34px;
+    padding: 0 11px;
+    border: 1px solid var(--vispl-border-strong);
+    border-radius: 7px;
+    background: #f9fbff;
+    color: var(--vispl-ink);
+    font-size: 0.78rem;
+}
+
+/* Enterprise Deep-Navy Header Data Table */
+.admin-app .admin-table-wrap {
+    border: 1px solid var(--vispl-border);
+    border-radius: 9px;
+    overflow-x: auto;
+    background: #fff;
+}
+
+.admin-app .audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.79rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-app .audit-table thead th {
+    background: var(--vispl-navy-800);
+    color: #e9f1ff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 10px 12px;
+    border-bottom: 0;
+    white-space: nowrap;
+}
+
+.admin-app .audit-table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #edf1f7;
+    color: #263653;
+    vertical-align: middle;
+}
+
+.admin-app .audit-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.admin-app .audit-table tbody tr:hover {
+    background: #f5f9ff;
+}
+
+.admin-app .audit-table code {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #eef3fb;
+    color: var(--vispl-navy-800);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.vispl-status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 750;
+}
+
+.vispl-status-pill.ok { background: #e6f7ee; color: #0e7a3d; }
+.vispl-status-pill.warn { background: #fff4da; color: #a65f00; }
+.vispl-status-pill.err { background: #feecef; color: #b91c1c; }
+.vispl-status-pill.info { background: #e8f2ff; color: #1953b8; }
+
+/* Form Inputs Polished to VISPL Standard */
+.admin-app .admin-form-grid {
+    gap: 14px;
+}
+
+.admin-app .admin-form-grid label {
+    font-size: 0.69rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #4f607d;
+    gap: 5px;
+}
+
+.admin-app .admin-form-grid input,
+.admin-app .admin-form-grid select,
+.admin-app .admin-form-grid textarea {
+    min-height: 38px;
+    padding: 7px 11px;
+    border: 1px solid var(--vispl-border-strong);
+    border-radius: 7px;
+    background: #fbfdff;
+    font-size: 0.82rem;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.admin-app .admin-form-grid input:focus,
+.admin-app .admin-form-grid select:focus,
+.admin-app .admin-form-grid textarea:focus {
+    outline: none;
+    border-color: var(--vispl-blue);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(29, 91, 191, 0.12);
+}
+
+/* Accounting Effect Live Preview Box (matching VISPL FinSys Opening Stock / Vouchers) */
+.vispl-accounting-preview {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 9px;
+    border: 1px solid #d5e1f2;
+    background: #f6f9fe;
+}
+
+.vispl-accounting-preview-title {
+    font-size: 0.64rem;
+    font-weight: 850;
+    letter-spacing: 0.1em;
+    color: var(--vispl-navy-800);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.vispl-accounting-row {
+    display: grid;
+    grid-template-columns: 1fr 90px 90px;
+    gap: 8px;
+    padding: 5px 0;
+    border-top: 1px dashed #d5e0ef;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.vispl-accounting-row.head {
+    border-top: 0;
+    font-size: 0.63rem;
+    font-weight: 800;
+    color: #6d7e9b;
+    text-transform: uppercase;
+}
+
+/* Portal Chooser Grid Cards Upgraded to VISPL Top-Accented Module Cards */
+.admin-app .portal-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.admin-app .portal-card {
+    min-height: 176px;
+    padding: 18px 20px;
+    border-radius: 11px;
+    border: 1px solid var(--vispl-border);
+    border-top: 3px solid var(--vispl-navy-800);
+    box-shadow: 0 2px 8px rgba(20, 42, 92, 0.04);
+}
+
+.admin-app .portal-card:hover {
+    border-top-color: var(--vispl-cyan);
+    border-color: var(--vispl-blue);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(20, 42, 92, 0.1);
+}
+
+.admin-app .portal-card h2 {
+    margin: 14px 0 6px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.15rem;
+    color: var(--vispl-navy-950);
+}
+
+.admin-app .portal-card p {
+    font-size: 0.78rem;
+    color: var(--vispl-muted);
+    line-height: 1.48;
+}
+
+.admin-app .portal-card-foot {
+    padding-top: 12px;
+    margin-top: auto;
+    border-top: 1px solid #edf2f8;
+    font-size: 0.75rem;
+    color: var(--vispl-blue);
+}
+
+.admin-app .admin-module-grid a {
+    min-height: 180px;
+    padding: 20px 22px;
+    border-radius: 11px;
+    border: 1px solid var(--vispl-border);
+    border-top: 3px solid var(--vispl-navy-800);
+    box-shadow: 0 2px 8px rgba(20, 42, 92, 0.04);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-app .admin-module-grid a:hover {
+    border-top-color: var(--vispl-cyan);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(20, 42, 92, 0.09);
+}
+
+.admin-app .admin-module-grid h2 {
+    margin: 18px 0 8px;
+    font-size: 1.18rem;
+    color: var(--vispl-navy-950);
+}
+
+.admin-app .admin-module-grid p {
+    font-size: 0.79rem;
+}
+
+/* ── 9. Workspace Split Layout, Chip Lists, Progress Bars & Access Screens ─ */
+.admin-app .admin-tenant-layout,
+.admin-app .access-management-layout,
+.admin-app .role-management-layout {
+    display: grid;
+    grid-template-columns: minmax(290px, 0.78fr) minmax(0, 1.22fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.admin-app .admin-tenant-item,
+.admin-app .access-account-row,
+.admin-app .access-role-row {
+    border: 1px solid var(--vispl-border);
+    border-radius: 9px;
+    padding: 11px 13px;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.admin-app .admin-tenant-item.active,
+.admin-app .access-account-row.selected,
+.admin-app .access-role-row.selected {
+    background: var(--vispl-sky-soft);
+    border-color: var(--vispl-blue);
+    box-shadow: inset 3px 0 0 var(--vispl-blue);
+}
+
+.admin-app .admin-tenant-avatar {
+    background: linear-gradient(145deg, var(--vispl-navy-900), var(--vispl-navy-700));
+    color: var(--vispl-gold);
+    border-radius: 8px;
+}
+
+.admin-app .vispl-pill-group.wrap {
+    flex-wrap: wrap;
+}
+
+.vispl-workspace-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.54fr) minmax(320px, 0.86fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.vispl-workspace-split .audit-table thead th,
+.vispl-workspace-split .audit-table tbody td {
+    padding: 8px 9px;
+    font-size: 0.75rem;
+}
+
+.vispl-workspace-split.equal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vispl-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vispl-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: #f3f6fb;
+    border: 1px solid #dce4f0;
+    color: #2b3c5a;
+    font-size: 0.72rem;
+    font-weight: 650;
+}
+
+.vispl-chip code {
+    color: var(--vispl-navy-800);
+    font-weight: 800;
+}
+
+.vispl-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+}
+
+.vispl-progress-track {
+    flex: 1;
+    height: 7px;
+    border-radius: 999px;
+    background: #e3ebf5;
+    overflow: hidden;
+}
+
+.vispl-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--vispl-navy-800), var(--vispl-cyan));
+}
+
+.vispl-section-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 12px;
+    padding: 0 2px 7px;
+    border-bottom: 1px solid var(--vispl-border);
+}
+
+.vispl-section-group-head h2 {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 850;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #4b5d7a;
+}
+
+.vispl-section-group-head small {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #7b8ba5;
+}
+
+.vispl-access-shell {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 28px 18px;
+    background: radial-gradient(circle at top right, rgba(28, 61, 128, 0.1), transparent 45%), var(--vispl-canvas);
+}
+
+.vispl-access-card {
+    width: min(560px, 100%);
+    background: var(--vispl-surface);
+    border: 1px solid var(--vispl-border);
+    border-top: 4px solid var(--vispl-navy-800);
+    border-radius: 14px;
+    box-shadow: 0 18px 46px rgba(15, 32, 72, 0.1);
+    overflow: hidden;
+}
+
+.vispl-access-card-body {
+    padding: 28px 30px 30px;
+    display: grid;
+    gap: 14px;
+}
+
+.vispl-access-card-body h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.7rem;
+    color: var(--vispl-navy-950);
+}
+
+.vispl-access-card-body p {
+    margin: 0;
+    color: var(--vispl-muted);
+    font-size: 0.86rem;
+    line-height: 1.6;
+}
+
+/* ── Mobile / Tablet Responsive Drawer ───────────────────────────────────── */
+.vispl-sidebar-backdrop {
+    display: none;
+}
+
+@media (max-width: 1360px) {
+    .vispl-ctx-pill.hide-lg { display: none; }
+}
+
+@media (max-width: 1180px) {
+    .vispl-global-search { display: none; }
+    .vispl-ctx-pill.hide-md { display: none; }
+    .vispl-workspace-split,
+    .vispl-workspace-split.equal,
+    .admin-app .admin-tenant-layout,
+    .admin-app .access-management-layout,
+    .admin-app .role-management-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 1024px) {
+    .admin-app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 56px 40px 1fr;
+    }
+
+    .vispl-burger {
+        display: inline-flex;
+    }
+
+    .vispl-brand-lockup {
+        min-width: auto;
+    }
+
+    .vispl-sidebar {
+        position: fixed;
+        left: -260px;
+        top: 56px;
+        width: 248px;
+        height: calc(100vh - 56px);
+        transition: left 0.22s ease;
+        box-shadow: 8px 0 28px rgba(10, 22, 52, 0.25);
+    }
+
+    .vispl-sidebar.open {
+        left: 0;
+    }
+
+    .vispl-sidebar-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 56px 0 0 0;
+        background: rgba(10, 22, 52, 0.45);
+        z-index: 25;
+    }
+
+    .vispl-tabbar {
+        grid-column: 1;
+        padding: 0 14px;
+    }
+
+    .admin-app > .admin-page {
+        grid-column: 1;
+        padding: 14px 14px 48px;
+    }
+}
+
+@media (max-width: 680px) {
+    .vispl-ctx-pill:not(.gold) { display: none; }
+    .vispl-user-meta { display: none; }
+    .vispl-tabbar-right { display: none; }
+    .admin-app .admin-page-heading { padding: 14px 16px; }
+}
