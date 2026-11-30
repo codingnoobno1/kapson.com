@@ -12,6 +12,7 @@ public sealed class FinSysExcelController(
     IFinSysCoreManager finSysCore,
     IStorefrontAdminManager storefrontAdmin,
     IFinSysReportsManager finSysReports,
+    IRetailOperationsManager retailOps,
     IExcelWorkbookService excel) : ControllerBase
 {
     [HttpGet("export/{reportKey}")]
@@ -24,6 +25,44 @@ public sealed class FinSysExcelController(
     {
         var tenant = User.FindFirst("tenant_key")?.Value ?? "kapson";
         var actor = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "Enterprise User";
+
+        if (reportKey is "pos-sales" or "replenishment" or "vendor-sellthrough")
+        {
+            ExcelSheetRequest opsSheet;
+            if (reportKey == "pos-sales")
+            {
+                var store = string.IsNullOrWhiteSpace(location) ? "STR-CHD-02" : location.Trim().ToUpperInvariant();
+                var pos = await retailOps.GetPosCounterAsync(store, tenant, ct);
+                opsSheet = new ExcelSheetRequest(
+                    "POS Z-Report", $"Store Touch POS Sales Register — {store}", actor,
+                    [new("Bill No"), new("Time"), new("Customer"), new("Tender"), new("Qty", true), new("MRP Gross", true, true), new("Discount", true, true), new("Taxable", true, true), new("GST", true, true), new("Net Paid", true, true), new("FIFO COGS", true, true), new("Status")],
+                    pos.RecentBills.Select(b => (IReadOnlyList<object?>)[b.BillNumber, b.BilledUtc, b.CustomerName, b.TenderMode, b.TotalQty, b.GrossMrpTotal, b.DiscountTotal, b.TaxableValue, b.GstTotal, b.NetPayable, b.TotalFifoCogs, b.Status]).ToList(),
+                    IncludeTotalsRow: true);
+            }
+            else if (reportKey == "replenishment")
+            {
+                var rep = await retailOps.GetReplenishmentDashboardAsync(tenant, ct);
+                opsSheet = new ExcelSheetRequest(
+                    "Replenishment & IST", "Scope §8.3 Replenishment & IST Recommendations (RP-03)", actor,
+                    [new("ID"), new("Action"), new("Priority"), new("Brand"), new("SKU"), new("Item Name"), new("From"), new("To"), new("Current", true), new("Reorder", true), new("Rec Qty", true), new("Age (d)", true), new("Reason")],
+                    rep.Recommendations.Select(r => (IReadOnlyList<object?>)[r.RecommendationId, r.ActionType, r.Priority, r.BrandCode, r.SkuCode, r.ItemName, r.FromLocationCode, r.ToLocationCode, r.CurrentStockAtTarget, r.ReorderLevel, r.RecommendedQty, r.MaxAgeingDays, r.Reason]).ToList(),
+                    IncludeTotalsRow: true);
+            }
+            else
+            {
+                var vnd = await retailOps.GetVendorDashboardAsync(brand, tenant, ct);
+                opsSheet = new ExcelSheetRequest(
+                    "Brand Sell-Through", $"Vendor Brand Sell-Through & Stock Ranking (RP-06) — {vnd.BrandFilter}", actor,
+                    [new("Brand"), new("SKU"), new("Item Name"), new("Category"), new("Class"), new("Received", true), new("Sold", true), new("On Hand", true), new("Sell-Through %", true), new("Stock Value", true, true), new("Stores", true)],
+                    vnd.SellThrough.Select(s => (IReadOnlyList<object?>)[s.BrandCode, s.SkuCode, s.ItemName, s.Category, s.Classification, s.TotalReceivedQty, s.SoldUnits, s.CurrentOnHandQty, s.SellThroughPercent, s.StockValueAtCost, s.ActiveStoreCount]).ToList(),
+                    IncludeTotalsRow: true);
+            }
+
+            var opsCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+            var opsBytes = opsCsv ? excel.BuildCsv(opsSheet) : excel.BuildXlsx(opsSheet);
+            return File(opsBytes, opsCsv ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"kapsons-{reportKey}-{DateTime.UtcNow:yyyyMMdd}.{(opsCsv ? "csv" : "xlsx")}");
+        }
 
         if (reportKey is "trial-balance" or "profit-and-loss" or "balance-sheet" or "tcs-register")
         {

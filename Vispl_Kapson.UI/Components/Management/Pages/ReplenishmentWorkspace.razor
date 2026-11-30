@@ -1,0 +1,151 @@
+@page "/kapmanage/replenishment"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>Replenishment Engine &amp; IST Planner | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head"><h2>Workspace Access</h2><span>Restricted</span></div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for Replenishment Engine</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Replenishment &amp; IST Planning is restricted to ERP, Supply Chain, Store Ops, and Platform Admin roles.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">RP</div>
+            <div>
+                <span class="admin-kicker">SCOPE §8.3 · AUTOMATED REPLENISHMENT · 45-DAY IST PLANNER</span>
+                <h1>Replenishment Decision Engine &amp; IST Planner</h1>
+                <p>Live recommendations computed from VISPL FinSys FIFO lots, store Min/Reorder/Max bands, and 45-day ageing rules — execute FIFO transfers or release Brand POs in one click.</p>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="admin-button secondary" href="/api/erp/finsys/export/replenishment?format=xlsx">Excel (.xlsx)</a>
+            <a class="admin-button secondary" href="/api/erp/finsys/export/replenishment?format=csv">CSV</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync">Recompute Engine ↻</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Data is not null)
+    {
+        <div class="infra-kpi-grid">
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => TypeFilter = "all"'>
+                <small>Total Recommendations</small><strong>@Data.Recommendations.Count</strong><em class="ok">@Data.TotalRecommendedUnits pcs total</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => TypeFilter = "WH_TO_STORE_TRANSFER"'>
+                <small>WH → Store Replenishment</small><strong>@Data.WhTransferCount</strong><em class="ok">1-Click FIFO Transfer</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => TypeFilter = "IST_AGEING_REBALANCE"'>
+                <small>Ageing &gt; 45d IST Rebalance</small><strong>@Data.IstAgeingCount</strong><em class="warn">Scope §8.3 IST Rule</em>
+            </button>
+            <button type="button" class="infra-kpi" style="text-align:left;cursor:pointer;" @onclick='() => TypeFilter = "NEW_BRAND_PO"'>
+                <small>New Brand PO Required</small><strong>@Data.NewPoCount</strong><em class="err">Warehouse &amp; Store Low</em>
+            </button>
+        </div>
+
+        <section class="admin-panel">
+            <div class="admin-section-title"><div><span>@FilteredRecs.Count</span><h2>Actionable Replenishment &amp; IST Queue</h2></div></div>
+            <div class="admin-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>ID</th><th>Action Type</th><th>SKU / Item</th><th>Route (From → To)</th><th>Stock / Reorder</th><th>Age</th><th>Rec Qty</th><th>Reason</th><th>Execute</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in FilteredRecs)
+                        {
+                            var rec = r;
+                            <tr>
+                                <td><strong>@rec.RecommendationId</strong></td>
+                                <td><span class="vispl-status-pill @(rec.ActionType == "WH_TO_STORE_TRANSFER" ? "ok" : rec.ActionType == "IST_AGEING_REBALANCE" ? "warn" : "err")">@rec.ActionType.Replace('_', ' ')</span></td>
+                                <td><strong>@rec.SkuCode</strong><br /><small style="color:#64748b;">@rec.ItemName (@rec.BrandCode · @rec.Classification)</small></td>
+                                <td><strong>@rec.FromLocationCode</strong> → <strong>@rec.ToLocationCode</strong></td>
+                                <td>@rec.CurrentStockAtTarget / @rec.ReorderLevel</td>
+                                <td>@(rec.MaxAgeingDays)d</td>
+                                <td><strong>@rec.RecommendedQty pcs</strong></td>
+                                <td><small>@rec.Reason</small></td>
+                                <td>
+                                    @if (rec.ActionType == "NEW_BRAND_PO")
+                                    {
+                                        <button type="button" class="admin-button gold" style="min-height:28px;padding:0 10px;" @onclick="() => ReleasePoAsync(rec)">Release PO →</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="admin-button primary" style="min-height:28px;padding:0 10px;" @onclick="() => ExecuteTransferAsync(rec)">Execute FIFO IST →</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private AccountPortal UserPortal = AccountPortal.Erp;
+    private string ActorName = "Planner";
+    private bool IsAuthorized;
+    private ReplenishmentDashboardDto? Data;
+    private string TypeFilter = "all";
+    private string? Notice;
+    private string NoticeClass = "success";
+
+    private List<ReplenishmentRecommendationDto> FilteredRecs => (Data?.Recommendations ?? [])
+        .Where(r => TypeFilter == "all" || r.ActionType == TypeFilter)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        ActorName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "Planner";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsAuthorized = UserPortal is AccountPortal.Platform or AccountPortal.Erp or AccountPortal.SupplyChain or AccountPortal.Operations;
+        if (IsAuthorized) await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        Data = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().GetReplenishmentDashboardAsync("kapson");
+    }
+
+    private async Task ExecuteTransferAsync(ReplenishmentRecommendationDto rec)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().PostStockTransferAsync(
+            new PostStockTransferRequest
+            {
+                FromLocationCode = rec.FromLocationCode,
+                ToLocationCode = rec.ToLocationCode,
+                SkuCode = rec.SkuCode,
+                Quantity = rec.RecommendedQty,
+                Remarks = $"{rec.ActionType} ({rec.RecommendationId})"
+            }, ActorName, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+
+    private async Task ReleasePoAsync(ReplenishmentRecommendationDto rec)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>()
+            .ExecuteReplenishmentPoAsync(rec.BrandCode, rec.ToLocationCode, rec.SkuCode, rec.RecommendedQty, ActorName, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+}

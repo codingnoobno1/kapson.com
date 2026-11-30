@@ -316,6 +316,10 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
     public DbSet<StoreSkuOnlineRuleEntity> StoreSkuOnlineRules => Set<StoreSkuOnlineRuleEntity>();
     public DbSet<OnlinePriceRuleEntity> OnlinePriceRules => Set<OnlinePriceRuleEntity>();
 
+    // Phase 1 Step 5 — Touch POS Counter Billing ([pos] schema)
+    public DbSet<PosBillEntity> PosBills => Set<PosBillEntity>();
+    public DbSet<PosBillLineEntity> PosBillLines => Set<PosBillLineEntity>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.Entity<ErpCompanyEntity>(e =>
@@ -609,6 +613,44 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
             e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
             e.Property(x => x.LocationCode).HasMaxLength(40);
             e.Property(x => x.OnlineSellingPrice).HasPrecision(18, 2);
+        });
+
+        builder.Entity<PosBillEntity>(e =>
+        {
+            e.ToTable("PosBills", "pos"); e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.BillNumber }).IsUnique();
+            e.HasIndex(x => new { x.TenantKey, x.StoreCode, x.BilledUtc });
+            e.Property(x => x.TenantKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.BillNumber).HasMaxLength(60).IsRequired();
+            e.Property(x => x.StoreCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.CustomerName).HasMaxLength(140).IsRequired();
+            e.Property(x => x.CustomerPhone).HasMaxLength(30).IsRequired();
+            e.Property(x => x.TenderMode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.PromoCode).HasMaxLength(40);
+            e.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            e.Property(x => x.CashierName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.GrossMrpTotal).HasPrecision(18, 2);
+            e.Property(x => x.DiscountTotal).HasPrecision(18, 2);
+            e.Property(x => x.TaxableValue).HasPrecision(18, 2);
+            e.Property(x => x.GstTotal).HasPrecision(18, 2);
+            e.Property(x => x.NetPayable).HasPrecision(18, 2);
+            e.Property(x => x.TotalFifoCogs).HasPrecision(18, 2);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.PosBillId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PosBillLineEntity>(e =>
+        {
+            e.ToTable("PosBillLines", "pos"); e.HasKey(x => x.Id);
+            e.HasIndex(x => x.PosBillId);
+            e.Property(x => x.SkuCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.ItemName).HasMaxLength(180).IsRequired();
+            e.Property(x => x.LotCode).HasMaxLength(60).IsRequired();
+            e.Property(x => x.UnitMrp).HasPrecision(18, 2);
+            e.Property(x => x.UnitSellingPrice).HasPrecision(18, 2);
+            e.Property(x => x.UnitFifoCost).HasPrecision(18, 2);
+            e.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            e.Property(x => x.GstRatePercent).HasPrecision(5, 2);
+            e.Property(x => x.LineNetAmount).HasPrecision(18, 2);
         });
     }
 }
@@ -1007,6 +1049,7 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'prod') EXEC('CREATE SCHEMA [prod]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'inv') EXEC('CREATE SCHEMA [inv]');
             IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'ecom') EXEC('CREATE SCHEMA [ecom]');
+            IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = 'pos') EXEC('CREATE SCHEMA [pos]');
 
             IF OBJECT_ID('vm.PspdAllocations', 'U') IS NULL
                 CREATE TABLE [vm].[PspdAllocations] ([Id] bigint IDENTITY(1,1) PRIMARY KEY, [StoreCode] nvarchar(40) NOT NULL, [StoreName] nvarchar(140) NOT NULL, [BrandSlug] nvarchar(60) NOT NULL, [BrandName] nvarchar(120) NOT NULL, [Category] nvarchar(80) NOT NULL, [FloorSqFt] decimal(18,2) NOT NULL, [DailyProfitInr] decimal(18,2) NOT NULL, [UpdatedUtc] datetimeoffset NOT NULL);
@@ -1326,6 +1369,51 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                     [UpdatedUtc] datetimeoffset NOT NULL
                 );
                 CREATE INDEX [IX_OnlinePriceRules_Tenant_Sku_Loc] ON [ecom].[OnlinePriceRules] ([TenantKey], [SkuCode], [LocationCode]);
+            END;
+
+            IF OBJECT_ID('pos.PosBills', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [pos].[PosBills] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(80) NOT NULL,
+                    [BillNumber] nvarchar(60) NOT NULL,
+                    [StoreCode] nvarchar(40) NOT NULL,
+                    [CustomerName] nvarchar(140) NOT NULL,
+                    [CustomerPhone] nvarchar(30) NOT NULL,
+                    [TenderMode] nvarchar(30) NOT NULL,
+                    [PromoCode] nvarchar(40) NULL,
+                    [TotalQty] int NOT NULL,
+                    [GrossMrpTotal] decimal(18,2) NOT NULL,
+                    [DiscountTotal] decimal(18,2) NOT NULL,
+                    [TaxableValue] decimal(18,2) NOT NULL,
+                    [GstTotal] decimal(18,2) NOT NULL,
+                    [NetPayable] decimal(18,2) NOT NULL,
+                    [TotalFifoCogs] decimal(18,2) NOT NULL,
+                    [Status] nvarchar(30) NOT NULL,
+                    [CashierName] nvarchar(100) NOT NULL,
+                    [BilledUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_PosBills_Tenant_BillNo] ON [pos].[PosBills] ([TenantKey], [BillNumber]);
+                CREATE INDEX [IX_PosBills_Tenant_Store_Date] ON [pos].[PosBills] ([TenantKey], [StoreCode], [BilledUtc]);
+            END;
+
+            IF OBJECT_ID('pos.PosBillLines', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [pos].[PosBillLines] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [PosBillId] bigint NOT NULL,
+                    [SkuCode] nvarchar(60) NOT NULL,
+                    [ItemName] nvarchar(180) NOT NULL,
+                    [LotCode] nvarchar(60) NOT NULL,
+                    [Quantity] int NOT NULL,
+                    [UnitMrp] decimal(18,2) NOT NULL,
+                    [UnitSellingPrice] decimal(18,2) NOT NULL,
+                    [UnitFifoCost] decimal(18,2) NOT NULL,
+                    [DiscountAmount] decimal(18,2) NOT NULL,
+                    [GstRatePercent] decimal(5,2) NOT NULL,
+                    [LineNetAmount] decimal(18,2) NOT NULL
+                );
+                CREATE INDEX [IX_PosBillLines_PosBillId] ON [pos].[PosBillLines] ([PosBillId]);
             END;
             """;
 

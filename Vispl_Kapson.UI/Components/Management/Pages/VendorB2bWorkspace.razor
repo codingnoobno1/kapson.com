@@ -1,0 +1,155 @@
+@page "/kapmanage/vendor-b2b"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>Vendor / B2B Brand Portal | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head"><h2>Workspace Access</h2><span>Restricted</span></div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for Vendor B2B Portal</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Your account role (<strong>@UserPortal</strong>) does not have Vendor B2B access.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">VN</div>
+            <div>
+                <span class="admin-kicker">VENDOR / B2B BRAND PORTAL · PO ACKNOWLEDGEMENT · LIVE SELL-THROUGH</span>
+                <h1>Vendor / Brand Partner Workspace</h1>
+                <p>Review assigned Purchase Orders, submit Brand SO / ASN dispatch references, and download weekly SKU-level sell-through reports.</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">Brand Scope: @(Data?.BrandFilter ?? BrandScope)</span>
+                    <span class="vispl-meta-pill green">● Live FinSys Stock &amp; PO Feed</span>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="admin-button secondary" href="/api/erp/finsys/export/vendor-sellthrough?format=xlsx&brand=@BrandScope">Sell-Through Excel (.xlsx)</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync">Refresh ↻</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Data is not null)
+    {
+        <div class="infra-kpi-grid">
+            <div class="infra-kpi"><small>Open Purchase Orders</small><strong>@Data.OpenPoCount</strong><em class="ok">Active Brand POs</em></div>
+            <div class="infra-kpi"><small>Pending SO / ASN Ack</small><strong>@Data.PendingAckCount</strong><em class="@(Data.PendingAckCount > 0 ? "warn" : "ok")">Awaiting Partner SO</em></div>
+            <div class="infra-kpi"><small>Avg Sell-Through %</small><strong>@Data.AvgSellThroughPercent.ToString("N1")%</strong><em class="ok">Across Active Stores</em></div>
+            <div class="infra-kpi"><small>Stock Value (at Cost)</small><strong>₹@Data.TotalStockValueAtCost.ToString("N0")</strong><em class="ok">Live FIFO On-Hand</em></div>
+        </div>
+
+        <section class="admin-panel" style="margin-bottom:16px;">
+            <div class="admin-section-title"><div><span>@Data.PurchaseOrders.Count</span><h2>Brand Purchase Orders &amp; ASN Acknowledgement</h2></div></div>
+            <div class="admin-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>PO Number</th><th>Brand</th><th>Store</th><th>Style</th><th>Ordered / Recv</th><th>Basic / MRP</th><th>Status</th><th>Brand SO / ASN Ref</th></tr></thead>
+                    <tbody>
+                        @foreach (var po in Data.PurchaseOrders)
+                        {
+                            var poId = po.Id;
+                            var currentInput = SoInputs.TryGetValue(poId, out var v) ? v : (po.BrandSoNumber ?? string.Empty);
+                            <tr>
+                                <td><strong>@po.PoNumber</strong></td>
+                                <td>@po.BrandName</td>
+                                <td>@po.StoreCode</td>
+                                <td>@po.StyleCode</td>
+                                <td>@po.OrderedQty / @po.ReceivedQty</td>
+                                <td>₹@po.BasicRate.ToString("N0") / ₹@po.Mrp.ToString("N0")</td>
+                                <td><span class="vispl-status-pill @(po.Status == "GRN Posted" ? "ok" : "info")">@po.Status</span></td>
+                                <td>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input style="width:140px;" value="@currentInput" @onchange="e => SoInputs[poId] = e.Value?.ToString() ?? string.Empty" placeholder="SO / ASN #" />
+                                        <button type="button" class="admin-button primary" style="min-height:26px;padding:0 9px;" @onclick="() => AckPoAsync(poId)">Ack ✓</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="admin-panel">
+            <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                <div><span>@Data.SellThrough.Count</span><h2>Brand Sell-Through &amp; Stock Ranking (RP-06)</h2></div>
+                <a class="admin-button secondary" href="/api/erp/finsys/export/vendor-sellthrough?format=csv&brand=@BrandScope">CSV</a>
+            </div>
+            <div class="admin-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Brand</th><th>SKU / Item</th><th>Category</th><th>Class</th><th>Received</th><th>Sold</th><th>On Hand</th><th>Sell-Through %</th><th>Stock Value</th><th>Stores</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in Data.SellThrough)
+                        {
+                            <tr>
+                                <td><strong>@s.BrandCode</strong></td>
+                                <td><strong>@s.SkuCode</strong><br /><small style="color:#64748b;">@s.ItemName</small></td>
+                                <td>@s.Category</td>
+                                <td>@s.Classification</td>
+                                <td>@s.TotalReceivedQty</td>
+                                <td><strong>@s.SoldUnits</strong></td>
+                                <td>@s.CurrentOnHandQty</td>
+                                <td><span class="vispl-status-pill @(s.SellThroughPercent >= 40m ? "ok" : "warn")">@s.SellThroughPercent.ToString("N1")%</span></td>
+                                <td>₹@s.StockValueAtCost.ToString("N0")</td>
+                                <td>@s.ActiveStoreCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private AccountPortal UserPortal = AccountPortal.Vendor;
+    private string ActorName = "Brand Partner";
+    private string BrandScope = string.Empty;
+    private bool IsAuthorized;
+    private VendorB2bDashboardDto? Data;
+    private readonly Dictionary<long, string> SoInputs = [];
+    private string? Notice;
+    private string NoticeClass = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        ActorName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "Brand Partner";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsAuthorized = UserPortal is AccountPortal.Platform or AccountPortal.Vendor or AccountPortal.Erp;
+
+        var allowedBrands = user.FindFirst("allowed_brands")?.Value;
+        BrandScope = string.IsNullOrWhiteSpace(allowedBrands) || allowedBrands == "*" ? string.Empty : allowedBrands;
+
+        if (IsAuthorized) await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        Data = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().GetVendorDashboardAsync(BrandScope, "kapson");
+    }
+
+    private async Task AckPoAsync(long poId)
+    {
+        var soNo = SoInputs.TryGetValue(poId, out var val) ? val : string.Empty;
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().AcknowledgeVendorPoAsync(poId, soNo, ActorName);
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+}

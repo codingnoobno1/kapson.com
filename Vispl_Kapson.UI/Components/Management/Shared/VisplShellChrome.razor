@@ -145,6 +145,27 @@
                     <span>kapson.com Storefront Admin</span>
                 </a>
             }
+            @if (UserPortal is AccountPortal.Pos or AccountPortal.Operations)
+            {
+                <a class="vispl-nav-item @(ActiveRoute.Key == "pos-counter" ? "active" : null)" href="/kapmanage/pos-counter" @onclick="CloseSidebar">
+                    <span class="vispl-nav-ico">PS</span>
+                    <span>Touch POS Counter (FIFO)</span>
+                </a>
+            }
+            @if (UserPortal is AccountPortal.Erp or AccountPortal.SupplyChain or AccountPortal.Operations)
+            {
+                <a class="vispl-nav-item @(ActiveRoute.Key == "replenishment" ? "active" : null)" href="/kapmanage/replenishment" @onclick="CloseSidebar">
+                    <span class="vispl-nav-ico">RP</span>
+                    <span>Replenishment &amp; IST (§8.3)</span>
+                </a>
+            }
+            @if (UserPortal is AccountPortal.Vendor or AccountPortal.Erp)
+            {
+                <a class="vispl-nav-item @(ActiveRoute.Key == "vendor-b2b" ? "active" : null)" href="/kapmanage/vendor-b2b" @onclick="CloseSidebar">
+                    <span class="vispl-nav-ico">VB</span>
+                    <span>Vendor B2B &amp; Sell-Through</span>
+                </a>
+            }
             @foreach (var item in PortalSectionLinks.Where(s => MatchesNav(s.Label)))
             {
                 var anchor = item.Anchor;
@@ -257,6 +278,9 @@
         new("store", "Store & Omnichannel",
         [
             new("storefront-admin", "EC", "kapson.com Storefront Admin", "/kapmanage/storefront-admin", "kapson.com storefront admin online stores brands pricing kapsons now"),
+            new("pos-counter", "PS", "Touch POS Counter (FIFO)", "/kapmanage/pos-counter", "pos billing counter dual mrp fifo gst z-report"),
+            new("replenishment", "RP", "Replenishment & IST (§8.3)", "/kapmanage/replenishment", "replenishment ist 45 day ageing min max po"),
+            new("vendor-b2b", "VB", "Vendor B2B & Sell-Through", "/kapmanage/vendor-b2b", "vendor b2b brand partner po asn sell-through"),
             new("ops", "OP", "Store Operations", Routing.Value.ManagementPath("/ops"), "replenishment ist kpis store ops"),
             new("vm", "VM", "Visual Merchandising", Routing.Value.ManagementPath("/vm"), "pspd mannequin window floor"),
             new("projects", "PR", "BD & Store Projects", Routing.Value.ManagementPath("/projects"), "expansion new stores bd projects"),
@@ -440,6 +464,9 @@
             "/kapmanage/finance" => new("finance", "Accounts & FinSys", "KAPSON ERP › FINSYS › ACCOUNTS, FINANCE & BUDGETS", "/kapmanage/finance", AccountPortal.Finance),
             "/kapmanage/scm" => new("scm", "Supply Chain & WMS", "KAPSON ERP › SCM › WMS & OWN-BRAND PRODUCTION", "/kapmanage/scm", AccountPortal.SupplyChain),
             "/kapmanage/storefront-admin" => new("storefront-admin", "kapson.com Admin", "KAPSON ERP › KAPSON.COM › STOREFRONT ADMIN & PRICING", "/kapmanage/storefront-admin", AccountPortal.Marketing),
+            "/kapmanage/pos-counter" => new("pos-counter", "Touch POS Counter", "KAPSON ERP › POS › TOUCH POS FIFO BILLING & Z-REPORT", "/kapmanage/pos-counter", AccountPortal.Pos),
+            "/kapmanage/replenishment" => new("replenishment", "Replenishment & IST", "KAPSON ERP › PLANNING › §8.3 REPLENISHMENT & IST PLANNER", "/kapmanage/replenishment", AccountPortal.Erp),
+            "/kapmanage/vendor-b2b" => new("vendor-b2b", "Vendor B2B Portal", "KAPSON ERP › VENDOR › BRAND PO ACKNOWLEDGEMENT & SELL-THROUGH", "/kapmanage/vendor-b2b", AccountPortal.Vendor),
             "/kapmanage/ops" => new("ops", "Store Operations", "KAPSON ERP › OPS › STORE OPS & REPLENISHMENT", "/kapmanage/ops", AccountPortal.Operations),
             "/kapmanage/vm" => new("vm", "Visual Merchandising", "KAPSON ERP › VM › PSPD & WINDOW STUDIO", "/kapmanage/vm", AccountPortal.VisualMerchandising),
             "/kapmanage/projects" => new("projects", "BD & Projects", "KAPSON ERP › PROJECTS › NEW-STORE PIPELINE", "/kapmanage/projects", AccountPortal.Projects),

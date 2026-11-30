@@ -1,0 +1,311 @@
+@page "/kapmanage/pos-counter"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>Store Touch POS Counter | Kapson Enterprise ERP</PageTitle>
+
+@if (!IsAuthorized)
+{
+    <section class="admin-panel vispl-navy-card" style="max-width:620px;margin:28px auto;">
+        <div class="vispl-navy-card-head"><h2>Workspace Access</h2><span>Restricted</span></div>
+        <div class="vispl-navy-card-body">
+            <h2 style="margin:0 0 8px;font-family:Georgia,serif;color:#0f2048;">Access Denied for Touch POS Counter</h2>
+            <p style="margin:0 0 18px;color:#5b6b86;">Your account role (<strong>@UserPortal</strong>) does not have POS counter billing access.</p>
+            <a class="admin-button primary" href="/kapmanage">Return to Authorized Workspace →</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="admin-page-heading">
+        <div class="vispl-banner-head">
+            <div class="vispl-banner-icon" aria-hidden="true">POS</div>
+            <div>
+                <span class="admin-kicker">STORE TOUCH POS · DUAL-MRP FIFO BILLING · LIVE GL POSTING</span>
+                <h1>Store Touch POS Counter</h1>
+                <p>Live store FIFO stock billing with Dual-MRP lot selection, PM-04 discount guardrails, CRM promo codes, returns, and instant VISPL FinSys GL posting.</p>
+                <div class="vispl-banner-pills">
+                    <span class="vispl-meta-pill navy">Store: @SelectedStoreCode</span>
+                    <span class="vispl-meta-pill green">● Live FIFO Lot Deduction</span>
+                    <span class="vispl-meta-pill amber">PM-04: Core ≤ 15% · Fashion ≤ 45%</span>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            @if (CanSwitchStore)
+            {
+                <select @bind="SelectedStoreCode" @bind:after="RefreshAsync" style="min-width:190px;">
+                    @foreach (var st in StoreOptions) { <option value="@st.LocationCode">@st.LocationCode · @st.Name</option> }
+                </select>
+            }
+            <a class="admin-button secondary" href="/api/erp/finsys/export/pos-sales?format=xlsx&location=@SelectedStoreCode">Z-Report Excel (.xlsx)</a>
+            <button type="button" class="admin-button primary" @onclick="RefreshAsync">Refresh ↻</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="admin-alert @NoticeClass">@Notice</div>
+    }
+
+    @if (Data is not null)
+    {
+        <div class="infra-kpi-grid">
+            <div class="infra-kpi"><small>Today Net Sales</small><strong>₹@Data.TodaySalesNet.ToString("N0")</strong><em class="ok">@Data.StoreCode Counter</em></div>
+            <div class="infra-kpi"><small>Bills Cut Today</small><strong>@Data.TodayBillCount</strong><em class="ok">Avg Ticket ₹@Data.TodayAvgTicketValue.ToString("N0")</em></div>
+            <div class="infra-kpi"><small>Units Sold Today</small><strong>@Data.TodayUnitsSold pcs</strong><em class="ok">FIFO Lots Deducted</em></div>
+            <div class="infra-kpi"><small>Gross Margin (FIFO)</small><strong>@Data.TodayGrossMarginPercent.ToString("N1")%</strong><em class="ok">Live COGS Valuation</em></div>
+        </div>
+
+        <div class="vispl-workspace-split" style="grid-template-columns:1.35fr 1fr;margin-bottom:16px;">
+            <section class="admin-panel">
+                <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div><span>@FilteredLots.Count</span><h2>Available Store FIFO Lots (Scan Barcode / Search)</h2></div>
+                    <input type="search" placeholder="Scan EAN / SKU / Item…" style="min-width:210px;" @bind="ScanSearch" @bind:event="oninput" />
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="audit-table">
+                        <thead><tr><th>SKU / Item</th><th>Lot · Date</th><th>Avail</th><th>MRP</th><th>Action</th></tr></thead>
+                        <tbody>
+                            @foreach (var lot in FilteredLots)
+                            {
+                                var l = lot;
+                                <tr>
+                                    <td>
+                                        <strong>@l.SkuCode</strong>
+                                        @if (l.HasMultipleMrpsAtStore) { <span class="vispl-status-pill warn" style="margin-left:4px;">Dual MRP</span> }
+                                        <br /><small style="color:#64748b;">@l.ItemName (@l.Colour · @l.Size · @l.Classification)</small>
+                                    </td>
+                                    <td><strong>@l.LotCode</strong><br /><small style="color:#64748b;">@l.BillDate.ToString("dd-MMM-yy")</small></td>
+                                    <td><strong>@l.AvailableQty</strong></td>
+                                    <td><strong>₹@l.Mrp.ToString("N0")</strong><br /><small style="color:#64748b;">GST @l.GstRatePercent%</small></td>
+                                    <td><button type="button" class="admin-button primary" style="min-height:28px;padding:0 10px;" @onclick="() => AddToCart(l)">+ Add</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-panel vispl-navy-card">
+                <div class="vispl-navy-card-head">
+                    <h2>Active Counter Bill (@Cart.Sum(c => c.Quantity) pcs)</h2>
+                    <span>@SelectedStoreCode</span>
+                </div>
+                <div class="vispl-navy-card-body">
+                    @if (Cart.Count == 0)
+                    {
+                        <p style="color:#64748b;margin:0 0 14px;">Click <strong>+ Add</strong> on any store FIFO lot to start billing.</p>
+                    }
+                    else
+                    {
+                        <div class="admin-table-wrap" style="margin-bottom:12px;">
+                            <table class="audit-table">
+                                <thead><tr><th>Item / Lot</th><th>Qty</th><th>Disc %</th><th>Net</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach (var c in Cart)
+                                    {
+                                        var item = c;
+                                        var net = Math.Round(item.UnitMrp * (1m - item.DiscountPct / 100m) * item.Quantity, 2);
+                                        <tr>
+                                            <td><strong>@item.SkuCode</strong><br /><small>@item.LotCode · ₹@item.UnitMrp.ToString("N0")</small></td>
+                                            <td><input type="number" min="1" max="@item.MaxAvail" style="width:56px;" @bind="item.Quantity" /></td>
+                                            <td><input type="number" min="0" max="45" step="1" style="width:58px;" @bind="item.DiscountPct" /></td>
+                                            <td><strong>₹@net.ToString("N0")</strong></td>
+                                            <td><button type="button" class="admin-button secondary" style="min-height:24px;padding:0 7px;" @onclick="() => Cart.Remove(item)">×</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <div class="admin-form-grid">
+                        <label>Customer Name<input @bind="CustomerName" /></label>
+                        <label>Mobile Number<input @bind="CustomerPhone" placeholder="98XXXXXXXX" /></label>
+                        <label>Tender Mode
+                            <select @bind="TenderMode"><option>UPI</option><option>Card</option><option>Cash</option><option>Split</option></select>
+                        </label>
+                        <label>CRM Promo Code<input @bind="PromoCode" placeholder="e.g. KAPSON10 / AWFASHION25" /></label>
+                    </div>
+                    <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <small style="color:#64748b;">Estimated Payable</small>
+                            <div style="font-size:1.3rem;font-weight:700;color:#0f2048;">₹@EstimatedBillTotal.ToString("N2")</div>
+                        </div>
+                        <button type="button" class="admin-button gold" disabled="@(Cart.Count == 0 || IsPosting)" @onclick="PostBillAsync">
+                            @(IsPosting ? "Posting…" : "Complete Bill & Post GL →")
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section class="admin-panel">
+            <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+                <div><span>@Data.RecentBills.Count</span><h2>POS Sales Register &amp; Returns (@SelectedStoreCode)</h2></div>
+                <div style="display:flex;gap:8px;">
+                    <a class="admin-button secondary" href="/api/erp/finsys/export/pos-sales?format=xlsx&location=@SelectedStoreCode">Excel (.xlsx)</a>
+                    <a class="admin-button secondary" href="/api/erp/finsys/export/pos-sales?format=csv&location=@SelectedStoreCode">CSV</a>
+                </div>
+            </div>
+            <div class="admin-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Bill No</th><th>Time</th><th>Customer</th><th>Tender</th><th>Qty</th><th>Discount</th><th>Taxable + GST</th><th>Net Paid</th><th>FIFO COGS</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in Data.RecentBills)
+                        {
+                            var bId = b.Id;
+                            <tr>
+                                <td><strong>@b.BillNumber</strong></td>
+                                <td>@b.BilledUtc.ToOffset(TimeSpan.FromHours(5.5)).ToString("dd-MMM HH:mm")</td>
+                                <td>@b.CustomerName<br /><small style="color:#64748b;">@b.CustomerPhone</small></td>
+                                <td>@b.TenderMode</td>
+                                <td>@b.TotalQty</td>
+                                <td>₹@b.DiscountTotal.ToString("N0")</td>
+                                <td>₹@b.TaxableValue.ToString("N0") + ₹@b.GstTotal.ToString("N0")</td>
+                                <td><strong>₹@b.NetPayable.ToString("N2")</strong></td>
+                                <td>₹@b.TotalFifoCogs.ToString("N0")</td>
+                                <td><span class="vispl-status-pill @(b.Status == "Completed" ? "ok" : "warn")">@b.Status</span></td>
+                                <td>
+                                    @if (b.Status == "Completed")
+                                    {
+                                        <button type="button" class="admin-button secondary" style="min-height:26px;padding:0 9px;" @onclick="() => ReturnBillAsync(bId)">Return</button>
+                                    }
+                                    else { <span style="color:#94a3b8;">Returned</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private sealed class CartLine
+    {
+        public long LotId { get; set; }
+        public string LotCode { get; set; } = string.Empty;
+        public string SkuCode { get; set; } = string.Empty;
+        public decimal UnitMrp { get; set; }
+        public int MaxAvail { get; set; }
+        public int Quantity { get; set; } = 1;
+        public decimal DiscountPct { get; set; }
+    }
+
+    private AccountPortal UserPortal = AccountPortal.Pos;
+    private string CashierName = "POS Cashier";
+    private bool IsAuthorized;
+    private bool CanSwitchStore;
+    private string SelectedStoreCode = "STR-CHD-02";
+    private IReadOnlyList<FinSysLocationDto> StoreOptions = [];
+
+    private PosCounterDashboardDto? Data;
+    private string ScanSearch = string.Empty;
+    private readonly List<CartLine> Cart = [];
+    private string CustomerName = "Walk-in Customer";
+    private string CustomerPhone = string.Empty;
+    private string TenderMode = "UPI";
+    private string? PromoCode;
+    private bool IsPosting;
+    private string? Notice;
+    private string NoticeClass = "success";
+
+    private List<PosStoreLotOptionDto> FilteredLots => (Data?.StoreLots ?? [])
+        .Where(l => string.IsNullOrWhiteSpace(ScanSearch) ||
+            l.SkuCode.Contains(ScanSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            l.ItemName.Contains(ScanSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            l.EanBarcode.Contains(ScanSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            l.LotCode.Contains(ScanSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    private decimal EstimatedBillTotal => Cart.Sum(c => Math.Round(c.UnitMrp * (1m - c.DiscountPct / 100m) * c.Quantity, 2));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        CashierName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name ?? "POS Cashier";
+        Enum.TryParse(user.FindFirst("account_portal")?.Value, out UserPortal);
+        IsAuthorized = UserPortal is AccountPortal.Platform or AccountPortal.Pos or AccountPortal.Operations;
+        CanSwitchStore = UserPortal is AccountPortal.Platform or AccountPortal.Operations;
+
+        var allowedStores = user.FindFirst("allowed_stores")?.Value;
+        if (!string.IsNullOrWhiteSpace(allowedStores) && allowedStores != "*")
+        {
+            SelectedStoreCode = allowedStores.Split(',', StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpperInvariant();
+        }
+
+        if (IsAuthorized)
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var fin = await scope.ServiceProvider.GetRequiredService<IFinSysCoreManager>().GetDashboardAsync("kapson");
+            StoreOptions = fin.Locations.Where(l => l.LocationType != "Warehouse" && l.IsActive).ToList();
+            await RefreshAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        Data = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().GetPosCounterAsync(SelectedStoreCode, "kapson");
+    }
+
+    private void AddToCart(PosStoreLotOptionDto lot)
+    {
+        var existing = Cart.FirstOrDefault(c => c.LotId == lot.LotId);
+        if (existing is not null)
+        {
+            if (existing.Quantity < lot.AvailableQty) existing.Quantity++;
+            return;
+        }
+        Cart.Add(new CartLine { LotId = lot.LotId, LotCode = lot.LotCode, SkuCode = lot.SkuCode, UnitMrp = lot.Mrp, MaxAvail = lot.AvailableQty, Quantity = 1 });
+    }
+
+    private async Task PostBillAsync()
+    {
+        try
+        {
+            IsPosting = true;
+            var req = new PostPosBillRequest
+            {
+                StoreCode = SelectedStoreCode,
+                CustomerName = CustomerName,
+                CustomerPhone = CustomerPhone,
+                TenderMode = TenderMode,
+                PromoCode = PromoCode,
+                Lines = Cart.Select(c => new PostPosBillLineRequest
+                {
+                    SkuCode = c.SkuCode,
+                    PreferredLotId = c.LotId,
+                    Quantity = c.Quantity,
+                    LineDiscountPercent = c.DiscountPct
+                }).ToList()
+            };
+
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var (ok, msg, _) = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().PostPosBillAsync(req, CashierName, "kapson");
+            NoticeClass = ok ? "success" : "error";
+            Notice = msg;
+            if (ok)
+            {
+                Cart.Clear();
+                PromoCode = null;
+                await RefreshAsync();
+            }
+        }
+        finally { IsPosting = false; }
+    }
+
+    private async Task ReturnBillAsync(long billId)
+    {
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var (ok, msg) = await scope.ServiceProvider.GetRequiredService<IRetailOperationsManager>().ReturnPosBillAsync(billId, CashierName, "kapson");
+        NoticeClass = ok ? "success" : "error";
+        Notice = msg;
+        if (ok) await RefreshAsync();
+    }
+}
