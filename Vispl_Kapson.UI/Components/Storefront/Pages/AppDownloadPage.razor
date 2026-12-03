@@ -1,8 +1,10 @@
 @page "/download"
 @using Microsoft.AspNetCore.Hosting
+@using Vispl_Kapson.UI.Components.Storefront.Shared
 @inject IWebHostEnvironment Host
+@inject NavigationManager Navigation
 
-<PageTitle>Install apps | KAPSON</PageTitle>
+<PageTitle>Install Android Apps | KAPSON</PageTitle>
 
 <div class="ks-shell">
     <StorefrontHeader />
@@ -12,10 +14,10 @@
             <nav class="ks-breadcrumb" aria-label="Breadcrumb">
                 <a href="/">Home</a>
                 <span>/</span>
-                <span>Install</span>
+                <span>Install for Android</span>
             </nav>
-            <h1>Install the apps</h1>
-            <p>Android install files for the employee phone, the HR phone, and KAPSONS NOW.</p>
+            <h1>Install KAPSON Android Apps</h1>
+            <p>Scan the QR code with your Android camera or tap Download to install directly.</p>
         </div>
     </section>
 
@@ -25,13 +27,43 @@
                 @foreach (var app in Apps)
                 {
                     var file = Host.WebRootFileProvider.GetFileInfo($"downloads/{app.File}");
-                    <article class="ks-about-store">
-                        <span class="ks-kicker">@app.Audience</span>
-                        <h3>@app.Name</h3>
-                        <p>@app.Note</p>
+                    var relativeUrl = $"/downloads/{app.File}";
+                    var absoluteUrl = Navigation.ToAbsoluteUri(relativeUrl).ToString();
+
+                    <article class="ks-about-store" style="display:flex;flex-direction:column;gap:12px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <span class="ks-kicker" style="margin:0;">@app.Audience</span>
+                            @if (file.Exists)
+                            {
+                                <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eef2ff;color:#1e3a8a;">
+                                    Android APK · @QrCodeSvgHelper.FormatMegabytes(file.Length)
+                                </span>
+                            }
+                        </div>
+
+                        <div>
+                            <h3 style="margin:0 0 6px;">@app.Name</h3>
+                            <p style="margin:0;">@app.Note</p>
+                        </div>
+
                         @if (file.Exists)
                         {
-                            <a class="ks-btn ks-btn-dark" href="/downloads/@app.File" download>Download APK</a>
+                            <div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px;border:1px solid #e5e7eb;border-radius:12px;background:#ffffff;">
+                                <img src="@QrCodeSvgHelper.ToDataUri(absoluteUrl)"
+                                     alt="QR code to download @app.Name Android APK"
+                                     width="176" height="176"
+                                     style="display:block;width:176px;height:176px;border-radius:6px;" />
+                                <span style="font-size:12px;color:#64748b;text-align:center;">
+                                    Scan with Android camera to download
+                                </span>
+                            </div>
+
+                            <a class="ks-btn ks-btn-dark"
+                               href="@relativeUrl"
+                               download="@app.File"
+                               style="text-align:center;justify-content:center;width:100%;">
+                                ⬇ Download for Android (@app.File)
+                            </a>
                         }
                         else
                         {
@@ -39,6 +71,15 @@
                         }
                     </article>
                 }
+            </div>
+
+            <div style="margin-top:28px;padding:18px 22px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                <strong style="display:block;margin-bottom:8px;font-size:14px;color:#0f172a;">How to install on Android</strong>
+                <ol style="margin:0;padding-left:18px;color:#475569;font-size:13.5px;line-height:1.7;">
+                    <li>Point your Android camera at the QR code above (or tap <strong>Download for Android</strong> on your phone).</li>
+                    <li>Open the downloaded <code>.apk</code> file from your notifications or <strong>Files → Downloads</strong>.</li>
+                    <li>If prompted, tap <strong>Settings → Allow from this source</strong>, then tap <strong>Install</strong>.</li>
+                </ol>
             </div>
         </div>
     </section>
@@ -49,9 +90,9 @@
 @code {
     private static readonly AppFile[] Apps =
     [
-        new("Staff", "Employee", "The phone for someone who works at Kapsons.", "kapson-employee.apk"),
-        new("Hiring", "HR", "The phone for jobs, applicants, and interviews.", "kapson-hr.apk"),
-        new("Customers", "KAPSONS NOW", "Thirty-minute delivery from a Kapson hub.", "kapson-now.apk")
+        new("Staff", "Employee", "Attendance, leave, payslips, and onboarding for Kapsons staff.", "kapson-employee.apk"),
+        new("Hiring", "HR", "Jobs, applicants, and interviews for the HR recruitment team.", "kapson-hr.apk"),
+        new("Customers", "KAPSONS NOW", "Thirty-minute express delivery from a Kapson hub.", "kapson-now.apk")
     ];
 
     private sealed record AppFile(string Audience, string Name, string Note, string File);

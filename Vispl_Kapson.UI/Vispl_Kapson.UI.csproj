@@ -10,4 +10,7 @@
     <ProjectReference Include="..\Vispl_Kapson.Identity\Vispl_Kapson.Identity.csproj" />
     <ProjectReference Include="..\Vispl_Kapson.Resx\Vispl_Kapson.Resx.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
 </Project>

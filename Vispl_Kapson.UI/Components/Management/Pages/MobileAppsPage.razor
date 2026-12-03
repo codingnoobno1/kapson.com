@@ -1,56 +1,84 @@
 @page "/kapmanage/apps"
 @layout ManagementLayout
 @attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@using Microsoft.AspNetCore.Hosting
+@using Vispl_Kapson.UI.Components.Storefront.Shared
 @inject IOptions<PortalRoutingOptions> Routing
+@inject IWebHostEnvironment Host
+@inject NavigationManager Navigation
 
 <PageTitle>Mobile apps | Kapson</PageTitle>
 
 <div class="admin-page-heading">
     <div>
-        <span class="admin-kicker">Internal · not on the shop</span>
+        <span class="admin-kicker">Android Distribution · Live Production APKs</span>
         <h1>Mobile apps</h1>
-        <p>Employee and HR phones are issued to staff. KAPSONS NOW is the customer app. None of these are listed on kapson.com.</p>
+        <p>Scan the QR code with an Android phone or download the signed APK directly. Public install link: <a href="/download" target="_blank">/download</a>.</p>
     </div>
-    <a class="admin-button secondary" href="/kapmanage">Portal chooser</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="admin-button primary" href="/download" target="_blank">Open Public /download Page ↗</a>
+        <a class="admin-button secondary" href="/kapmanage">Portal chooser</a>
+    </div>
 </div>
 
 <div class="portal-hub-grid">
-    <article class="portal-card">
-        <div class="portal-card-top">
-            <span class="portal-code">EMP</span>
-            <span class="portal-badge">Staff</span>
-        </div>
-        <h2>Employee</h2>
-        <p>The phone for a person who works here. While joining is open it shows their checklist. After HR marks them hired, attendance, leave, and pay open. HR hands over the app and a one-time password. Being hired does not create the login.</p>
-    </article>
+    @foreach (var app in Apps)
+    {
+        var file = Host.WebRootFileProvider.GetFileInfo($"downloads/{app.File}");
+        var relativeUrl = $"/downloads/{app.File}";
+        var absoluteUrl = Navigation.ToAbsoluteUri(relativeUrl).ToString();
 
-    <a class="portal-card" href="@HrDesk">
-        <div class="portal-card-top">
-            <span class="portal-code">HR</span>
-            <span class="portal-badge">Hiring</span>
-        </div>
-        <h2>HR</h2>
-        <p>The phone for recruitment: jobs, applicants, and interviews. Payroll, people, and employee-app access stay on the HR website.</p>
-        <div class="portal-card-foot">
-            <span>Open the HR website</span>
-            <span>→</span>
-        </div>
-    </a>
+        <article class="portal-card" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="portal-card-top">
+                <span class="portal-code">@app.Code</span>
+                <span class="portal-badge">@app.Badge</span>
+            </div>
+            <h2 style="margin:0;">@app.Name</h2>
+            <p style="margin:0;">@app.Description</p>
 
-    <a class="portal-card" href="/kapnow" target="_blank" rel="noopener">
-        <div class="portal-card-top">
-            <span class="portal-code">NOW</span>
-            <span class="portal-badge">Customer</span>
-        </div>
-        <h2>KAPSONS NOW</h2>
-        <p>Thirty-minute delivery for customers, from Elante and South Delhi, until the evening cutoff. The shop already links to it. This entry is for staff who need to open the same page.</p>
-        <div class="portal-card-foot">
-            <span>Open KAPSONS NOW</span>
-            <span>→</span>
-        </div>
-    </a>
+            @if (file.Exists)
+            {
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border:1px solid var(--vispl-border,#dbe3ef);border-radius:10px;background:#fff;">
+                    <img src="@QrCodeSvgHelper.ToDataUri(absoluteUrl)"
+                         alt="QR code for @app.Name Android APK"
+                         width="156" height="156"
+                         style="display:block;width:156px;height:156px;" />
+                    <small style="color:#64748b;">Android APK · @QrCodeSvgHelper.FormatMegabytes(file.Length)</small>
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;">
+                    <a class="admin-button primary" href="@relativeUrl" download="@app.File" style="flex:1;text-align:center;justify-content:center;">
+                        ⬇ Download for Android
+                    </a>
+                    @if (!string.IsNullOrWhiteSpace(app.WebHref))
+                    {
+                        <a class="admin-button secondary" href="@app.WebHref" target="_blank" rel="noopener">Web ↗</a>
+                    }
+                </div>
+            }
+            else
+            {
+                <p style="color:#b45309;font-size:12.5px;margin:0;">APK not uploaded to server yet.</p>
+            }
+        </article>
+    }
 </div>
 
 @code {
     private string HrDesk => Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard");
+
+    private AppCard[] Apps =>
+    [
+        new("EMP", "Staff", "Employee",
+            "Attendance, leave, payslips, and onboarding for Kapsons staff.",
+            "kapson-employee.apk", null),
+        new("HR", "Hiring", "HR",
+            "Jobs, applicants, and interviews for the HR recruitment team.",
+            "kapson-hr.apk", HrDesk),
+        new("NOW", "Customer", "KAPSONS NOW",
+            "Thirty-minute express delivery from Kapson hubs.",
+            "kapson-now.apk", "/kapnow")
+    ];
+
+    private sealed record AppCard(string Code, string Badge, string Name, string Description, string File, string? WebHref);
 }

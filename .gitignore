@@ -11,3 +11,6 @@ appsettings.Production.json
 *.bak
 node_modules/
 .build/
+
+# Android APK build artifacts served from Azure wwwroot/downloads
+Vispl_Kapson.Host/wwwroot/downloads/*.apk
