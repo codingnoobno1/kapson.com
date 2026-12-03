@@ -1,0 +1,56 @@
+@page "/kapmanage/apps"
+@layout ManagementLayout
+@attribute [Authorize(Policy = PlatformPolicies.EnterpriseActive)]
+@inject IOptions<PortalRoutingOptions> Routing
+
+<PageTitle>Mobile apps | Kapson</PageTitle>
+
+<div class="admin-page-heading">
+    <div>
+        <span class="admin-kicker">Internal · not on the shop</span>
+        <h1>Mobile apps</h1>
+        <p>Employee and HR phones are issued to staff. KAPSONS NOW is the customer app. None of these are listed on kapson.com.</p>
+    </div>
+    <a class="admin-button secondary" href="/kapmanage">Portal chooser</a>
+</div>
+
+<div class="portal-hub-grid">
+    <article class="portal-card">
+        <div class="portal-card-top">
+            <span class="portal-code">EMP</span>
+            <span class="portal-badge">Staff</span>
+        </div>
+        <h2>Employee</h2>
+        <p>The phone for a person who works here. While joining is open it shows their checklist. After HR marks them hired, attendance, leave, and pay open. HR hands over the app and a one-time password. Being hired does not create the login.</p>
+    </article>
+
+    <a class="portal-card" href="@HrDesk">
+        <div class="portal-card-top">
+            <span class="portal-code">HR</span>
+            <span class="portal-badge">Hiring</span>
+        </div>
+        <h2>HR</h2>
+        <p>The phone for recruitment: jobs, applicants, and interviews. Payroll, people, and employee-app access stay on the HR website.</p>
+        <div class="portal-card-foot">
+            <span>Open the HR website</span>
+            <span>→</span>
+        </div>
+    </a>
+
+    <a class="portal-card" href="/kapnow" target="_blank" rel="noopener">
+        <div class="portal-card-top">
+            <span class="portal-code">NOW</span>
+            <span class="portal-badge">Customer</span>
+        </div>
+        <h2>KAPSONS NOW</h2>
+        <p>Thirty-minute delivery for customers, from Elante and South Delhi, until the evening cutoff. The shop already links to it. This entry is for staff who need to open the same page.</p>
+        <div class="portal-card-foot">
+            <span>Open KAPSONS NOW</span>
+            <span>→</span>
+        </div>
+    </a>
+</div>
+
+@code {
+    private string HrDesk => Routing.Value.ResolveHrmsSsoUrl("kapson", "/hr/kapson/dashboard");
+}

@@ -55,6 +55,7 @@ public static class VisplKapsonComposition
 
         // 3. Business Manager Layer (strictly isolates UI/API from DL/DbContexts)
         services.AddScoped<IStorefrontManager, StorefrontManager>();
+        services.AddScoped<IKapNowService, KapNowService>();
         services.AddScoped<ICareersManager, CareersManager>();
         services.AddScoped<IEnterprisePortalManager, EnterprisePortalManager>();
         services.AddScoped<IFinSysJournalManager, FinSysJournalManager>();

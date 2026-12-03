@@ -2099,3 +2099,131 @@ a.ks-career-back:hover { color: #fff; border-bottom-color: #fff; }
     .ks-career-form-section { padding: 20px 16px; }
     .ks-career-confirm { padding: 28px 20px; }
 }
+
+/* ── KAPSONS NOW (embedded customer app, same storefront palette) ───────── */
+.ks-kapnow-bar {
+    background: var(--ks-ink);
+    color: #fff;
+}
+.ks-kapnow-bar-inner {
+    display: flex;
+    align-items: center;
+    gap: 18px 28px;
+    flex-wrap: wrap;
+    min-height: 46px;
+    padding: 10px 0;
+}
+.ks-kapnow-mark {
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    font-weight: 600;
+}
+.ks-kapnow-pin {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.78);
+}
+.ks-kapnow-links {
+    margin-left: auto;
+    display: flex;
+    gap: 18px;
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+.ks-kapnow-main { padding: 8px 0 88px; }
+.ks-kapnow-pin-card {
+    max-width: 640px;
+    border: 1px solid var(--ks-line);
+    padding: 28px;
+    background: #fff;
+}
+.ks-kapnow-pin-card label {
+    display: block;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+}
+.ks-kapnow-pin-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.ks-kapnow-pin-row input {
+    flex: 1;
+    min-width: 180px;
+    min-height: 48px;
+    border: 1px solid var(--ks-line-dark);
+    padding: 0 14px;
+    font-size: 1.1rem;
+    letter-spacing: 0.12em;
+}
+.ks-kapnow-hint, .ks-pdp-tax { color: var(--ks-muted); font-size: 0.82rem; line-height: 1.6; }
+.ks-kapnow-hint { margin: 14px 0 0; }
+.ks-kapnow-error {
+    margin: 12px 0 0;
+    padding: 12px 14px;
+    border: 1px solid #e5b8be;
+    background: #fff4f5;
+    color: #8b2531;
+    font-size: 0.85rem;
+}
+.ks-kapnow-status, .ks-kapnow-delivery {
+    display: grid;
+    gap: 6px;
+    padding: 16px 18px;
+    margin-bottom: 28px;
+    border: 1px solid var(--ks-line);
+    background: var(--ks-stone);
+    font-size: 0.92rem;
+    line-height: 1.55;
+}
+.ks-kapnow-status.is-now, .ks-kapnow-delivery.is-now {
+    background: #f7f4ec;
+    border-color: #e4d7bc;
+}
+.ks-kapnow-delivery p, .ks-kapnow-status span { margin: 0; }
+.ks-kapnow-added { font-size: 0.88rem; margin: 0 0 14px; }
+.ks-kapnow-added a { text-decoration: underline; }
+.ks-kapnow-fulfil { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; }
+.ks-about-stores {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+.ks-about-store {
+    background: #fff;
+    border: 1px solid var(--ks-line);
+    padding: 22px;
+}
+.ks-about-store h3 {
+    margin: 8px 0;
+    font-family: var(--ks-serif);
+    font-size: 1.55rem;
+    font-weight: 400;
+}
+.ks-about-store p { margin: 0 0 8px; color: var(--ks-ink-2); font-size: 0.88rem; line-height: 1.55; }
+.ks-about-store-meta { color: var(--ks-muted) !important; font-size: 0.78rem !important; }
+.ks-our-app {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 48px;
+    align-items: start;
+    border: 1px solid var(--ks-line);
+    padding: 36px;
+    background: var(--ks-stone);
+}
+.ks-our-app h2 {
+    font-family: var(--ks-serif);
+    font-size: clamp(2.2rem, 4vw, 3.4rem);
+    font-weight: 400;
+    margin: 8px 0 12px;
+}
+.ks-our-app p { color: var(--ks-ink-2); line-height: 1.7; margin: 0 0 22px; }
+.ks-our-app-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.ks-our-app-points li { display: grid; gap: 4px; border-top: 1px solid var(--ks-line-dark); padding-top: 14px; }
+.ks-our-app-points strong { font-size: 0.95rem; }
+.ks-our-app-points span { color: var(--ks-ink-2); font-size: 0.88rem; line-height: 1.55; }
+@media (max-width: 900px) {
+    .ks-kapnow-links { margin-left: 0; }
+    .ks-about-stores, .ks-our-app { grid-template-columns: 1fr; }
+    .ks-our-app { padding: 22px; }
+}

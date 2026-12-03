@@ -20,6 +20,12 @@ public sealed class RegisterCustomerRequest
     public bool MarketingConsent { get; set; }
 }
 
+public sealed class UpdatePreferredStoreRequest
+{
+    [Required, StringLength(30, MinimumLength = 2)]
+    public string PreferredStoreCode { get; set; } = string.Empty;
+}
+
 public sealed class CustomerLoginRequest
 {
     [Required]

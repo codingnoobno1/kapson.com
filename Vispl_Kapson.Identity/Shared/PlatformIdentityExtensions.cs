@@ -422,14 +422,16 @@ public static class PlatformIdentityExtensions
             HttpContext httpContext,
             [FromForm] string identifier,
             [FromForm] string password,
+            [FromForm] string? returnUrl,
             ICustomerAuthService customerAuth) =>
         {
+            var back = CustomerReturnPath(returnUrl);
             var (user, error) = await customerAuth.ValidateCredentialsAsync(identifier, password);
             if (user is null)
-                return Results.Redirect($"/account?error={Uri.EscapeDataString(error ?? "Invalid credentials.")}");
+                return Results.Redirect(WithCustomerQuery(back, "error", error ?? "Invalid credentials."));
 
             await SignInCustomerCookieAsync(httpContext, user);
-            return Results.Redirect("/account?status=signed-in");
+            return Results.Redirect(WithCustomerQuery(back, "status", "signed-in"));
         }).AllowAnonymous();
 
         customer.MapPost("/register", async (
@@ -439,8 +441,10 @@ public static class PlatformIdentityExtensions
             [FromForm] string phoneNumber,
             [FromForm] string password,
             [FromForm] string? preferredStoreCode,
+            [FromForm] string? returnUrl,
             ICustomerAuthService customerAuth) =>
         {
+            var back = CustomerReturnPath(returnUrl);
             var (profile, error) = await customerAuth.RegisterAsync(new RegisterCustomerRequest
             {
                 FullName = fullName,
@@ -452,17 +456,20 @@ public static class PlatformIdentityExtensions
             });
 
             if (profile is null)
-                return Results.Redirect($"/account?tab=register&error={Uri.EscapeDataString(error ?? "Registration failed.")}");
+                return Results.Redirect(WithCustomerQuery(back, "error", error ?? "Registration failed."));
 
             var (user, _) = await customerAuth.ValidateCredentialsAsync(email, password);
             if (user is not null) await SignInCustomerCookieAsync(httpContext, user);
-            return Results.Redirect("/account?status=registered");
+            return Results.Redirect(WithCustomerQuery(back, "status", "registered"));
         }).AllowAnonymous();
 
-        customer.MapPost("/logout", async (HttpContext httpContext) =>
+        customer.MapPost("/logout", async (
+            HttpContext httpContext,
+            [FromForm] string? returnUrl) =>
         {
             await httpContext.SignOutAsync(PlatformAuthSchemes.CustomerCookie);
-            return Results.Redirect("/");
+            if (string.IsNullOrWhiteSpace(returnUrl)) return Results.Redirect("/");
+            return Results.Redirect(CustomerReturnPath(returnUrl).Split('?')[0]);
         }).AllowAnonymous();
 
         MapEnterpriseOidcEndpoints(endpoints);
@@ -797,6 +804,29 @@ public static class PlatformIdentityExtensions
             target += $"&state={Uri.EscapeDataString(state)}";
         }
         return target;
+    }
+
+    private static string CustomerReturnPath(string? returnUrl)
+    {
+        const string fallback = "/account";
+        if (string.IsNullOrWhiteSpace(returnUrl)) return fallback;
+        var path = returnUrl.Trim();
+        if (path.Length > 200 || !path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
+            path.Contains('\\') || path.Contains('%') || path.Contains("://", StringComparison.Ordinal))
+            return fallback;
+
+        var route = path.Split('?', '#')[0];
+        var allowed = route.Equals("/account", StringComparison.OrdinalIgnoreCase)
+            || route.Equals("/about", StringComparison.OrdinalIgnoreCase)
+            || route.Equals("/kapnow", StringComparison.OrdinalIgnoreCase)
+            || route.StartsWith("/kapnow/", StringComparison.OrdinalIgnoreCase);
+        return allowed ? path.Split('#')[0] : fallback;
+    }
+
+    private static string WithCustomerQuery(string path, string key, string value)
+    {
+        var sep = path.Contains('?') ? "&" : "?";
+        return path + sep + key + "=" + Uri.EscapeDataString(value);
     }
 
     private static async Task SignInCustomerCookieAsync(HttpContext httpContext, CustomerUser user)

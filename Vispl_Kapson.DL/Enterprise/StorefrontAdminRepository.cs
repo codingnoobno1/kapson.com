@@ -10,37 +10,7 @@ public sealed class StorefrontAdminRepository(ErpDbContext db) : IStorefrontAdmi
     {
         var tenant = NormalizeTenant(tenantKey);
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
-
-        // Warehouses are NEVER eligible for kapson.com display
-        var eligibleLocations = await db.FinSysLocations.AsNoTracking()
-            .Where(l => l.TenantKey == tenant && l.LocationType != "Warehouse")
-            .OrderBy(l => l.LocationCode)
-            .ToListAsync(ct);
-
-        var channelConfigs = (await db.StoreChannelConfigs.AsNoTracking()
-            .Where(c => c.TenantKey == tenant)
-            .ToListAsync(ct))
-            .ToDictionary(c => c.LocationCode, StringComparer.OrdinalIgnoreCase);
-
-        var storeChannels = eligibleLocations.Select(loc =>
-        {
-            channelConfigs.TryGetValue(loc.LocationCode, out var cfg);
-            return new StoreChannelConfigDto
-            {
-                Id = cfg?.Id ?? 0,
-                LocationCode = loc.LocationCode,
-                LocationName = loc.Name,
-                LocationType = loc.LocationType,
-                City = loc.City,
-                ErpIsActive = loc.IsActive,
-                ShowOnWebsite = cfg?.ShowOnWebsite ?? false,
-                AllowClickAndCollect = cfg?.AllowClickAndCollect ?? false,
-                AllowKapsonsNow = cfg?.AllowKapsonsNow ?? (loc.LocationType == "DarkStore"),
-                ServiceablePincodes = cfg?.ServiceablePincodes ?? loc.Pincode,
-                CutoffTime = cfg?.CutoffTime ?? "20:00",
-                DisplayOrder = cfg?.DisplayOrder ?? 50
-            };
-        }).OrderBy(s => s.DisplayOrder).ThenBy(s => s.LocationCode).ToList();
+        var storeChannels = (await ListStoreChannelsAsync(tenantKey, ct)).ToList();
 
         var brands = await db.Brands.AsNoTracking()
             .Where(b => b.TenantKey == tenant && b.IsActive)
@@ -388,6 +358,116 @@ public sealed class StorefrontAdminRepository(ErpDbContext db) : IStorefrontAdmi
 
         await db.SaveChangesAsync(ct);
         return (true, $"Deducted {quantity} pcs of {sku} at {loc} via FIFO (COGS ₹{totalCogs:N2}).", totalCogs);
+    }
+
+    public async Task<IReadOnlyList<StoreChannelConfigDto>> ListStoreChannelsAsync(string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        var tenant = NormalizeTenant(tenantKey);
+
+        // Warehouses are NEVER eligible for kapson.com display
+        var eligibleLocations = await db.FinSysLocations.AsNoTracking()
+            .Where(l => l.TenantKey == tenant && l.LocationType != "Warehouse")
+            .OrderBy(l => l.LocationCode)
+            .ToListAsync(ct);
+
+        var channelConfigs = (await db.StoreChannelConfigs.AsNoTracking()
+            .Where(c => c.TenantKey == tenant)
+            .ToListAsync(ct))
+            .ToDictionary(c => c.LocationCode, StringComparer.OrdinalIgnoreCase);
+
+        return eligibleLocations.Select(loc =>
+        {
+            channelConfigs.TryGetValue(loc.LocationCode, out var cfg);
+            return new StoreChannelConfigDto
+            {
+                Id = cfg?.Id ?? 0,
+                LocationCode = loc.LocationCode,
+                LocationName = loc.Name,
+                LocationType = loc.LocationType,
+                City = loc.City,
+                ErpIsActive = loc.IsActive,
+                ShowOnWebsite = cfg?.ShowOnWebsite ?? false,
+                AllowClickAndCollect = cfg?.AllowClickAndCollect ?? false,
+                AllowKapsonsNow = cfg?.AllowKapsonsNow ?? (loc.LocationType == "DarkStore"),
+                ServiceablePincodes = cfg?.ServiceablePincodes ?? loc.Pincode,
+                CutoffTime = cfg?.CutoffTime ?? "20:00",
+                DisplayOrder = cfg?.DisplayOrder ?? 50
+            };
+        }).OrderBy(s => s.DisplayOrder).ThenBy(s => s.LocationCode).ToList();
+    }
+
+    public async Task<int> GetComputedOnlineQtyAsync(string locationCode, string skuCode, string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(locationCode) || string.IsNullOrWhiteSpace(skuCode)) return 0;
+
+        var tenant = NormalizeTenant(tenantKey);
+        var loc = locationCode.Trim().ToUpperInvariant();
+        var sku = skuCode.Trim();
+        var channels = await ListStoreChannelsAsync(tenant, ct);
+        var store = channels.FirstOrDefault(c => string.Equals(c.LocationCode, loc, StringComparison.OrdinalIgnoreCase));
+        if (store is null || !store.ShowOnWebsite || !store.ErpIsActive) return 0;
+
+        var lots = (await db.FinSysStockLots.AsNoTracking()
+            .Where(l => l.TenantKey == tenant && l.LocationCode == loc && l.OnHandQty > 0)
+            .ToListAsync(ct))
+            .Where(l => string.Equals(l.SkuCode, sku, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (lots.Count == 0) return 0;
+
+        var brand = lots[0].BrandCode;
+        var brandOff = await db.StoreBrandOnlineRules.AsNoTracking().AnyAsync(r =>
+            r.TenantKey == tenant && r.LocationCode == loc && r.BrandCode == brand && !r.IsEnabledOnline, ct);
+        if (brandOff) return 0;
+
+        var skuRule = (await db.StoreSkuOnlineRules.AsNoTracking()
+            .Where(r => r.TenantKey == tenant && r.LocationCode == loc)
+            .ToListAsync(ct))
+            .FirstOrDefault(r => string.Equals(r.SkuCode, sku, StringComparison.OrdinalIgnoreCase));
+        if (skuRule is { PublishOnWebsite: false } || skuRule is { IsHiddenAtStore: true }) return 0;
+
+        var buffer = skuRule?.SafetyBufferQty ?? 1;
+        var onHand = lots.Sum(l => l.OnHandQty);
+        var reserved = lots.Sum(l => l.ReservedQty);
+        return Math.Max(0, onHand - reserved - buffer);
+    }
+
+    public async Task<(decimal? SellingPrice, decimal? Mrp, string? PriceSource)> TryResolveHubPriceAsync(
+        string locationCode, string skuCode, string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(skuCode)) return (null, null, null);
+
+        var tenant = NormalizeTenant(tenantKey);
+        var loc = locationCode.Trim().ToUpperInvariant();
+        var sku = skuCode.Trim();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+
+        var rules = (await db.OnlinePriceRules.AsNoTracking()
+            .Where(p => p.TenantKey == tenant && p.IsActive)
+            .ToListAsync(ct))
+            .Where(p => string.Equals(p.SkuCode, sku, StringComparison.OrdinalIgnoreCase)
+                && p.EffectiveFrom <= today && p.EffectiveTo >= today)
+            .ToList();
+        var storePrice = rules.FirstOrDefault(p => string.Equals(p.LocationCode, loc, StringComparison.OrdinalIgnoreCase));
+        var chainPrice = rules.FirstOrDefault(p => string.IsNullOrWhiteSpace(p.LocationCode));
+
+        var item = (await db.FinSysItems.AsNoTracking()
+            .Where(i => i.TenantKey == tenant)
+            .ToListAsync(ct))
+            .FirstOrDefault(i => string.Equals(i.SkuCode, sku, StringComparison.OrdinalIgnoreCase));
+        var lots = (await db.FinSysStockLots.AsNoTracking()
+            .Where(l => l.TenantKey == tenant && l.LocationCode == loc && l.OnHandQty > 0)
+            .ToListAsync(ct))
+            .Where(l => string.Equals(l.SkuCode, sku, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        decimal? finSysMrp = lots.Count > 0 ? lots.Max(l => l.Mrp) : item?.Mrp;
+
+        if (storePrice is not null)
+            return (storePrice.OnlineSellingPrice, finSysMrp ?? storePrice.OnlineSellingPrice, "Store Override (KAPSONS NOW)");
+        if (chainPrice is not null)
+            return (chainPrice.OnlineSellingPrice, finSysMrp ?? chainPrice.OnlineSellingPrice, "Chain-Wide Online");
+        if (finSysMrp is not null)
+            return (finSysMrp, finSysMrp, "FinSys MRP");
+        return (null, null, null);
     }
 
     private static string NormalizeTenant(string tenantKey) =>

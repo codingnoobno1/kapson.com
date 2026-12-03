@@ -1,0 +1,169 @@
+@page "/kapnow/account"
+@inject IKapNowService KapNowService
+@inject ICustomerAuthService CustomerAuthService
+@inject IHttpContextAccessor HttpContextAccessor
+@inject StorefrontSessionViewModel Session
+
+<PageTitle>Account | KAPSONS NOW</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+    <KapNowChrome />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/kapnow">KAPSONS NOW</a>
+                <span>/</span>
+                <span>Account</span>
+            </nav>
+            <h1>@(Profile is null ? "Sign in" : Profile.FullName)</h1>
+            <p>The same Kapson customer account as kapson.com. Register, sign in, and read your orders.</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap ks-kapnow-main">
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="ks-kapnow-error">@Error</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Status))
+        {
+            <p class="ks-kapnow-added">@(Status == "registered" ? "Your account is ready." : "You are signed in.")</p>
+        }
+
+        @if (Profile is not null)
+        {
+            <div class="ks-account-kpis">
+                <div class="ks-account-kpi">
+                    <span class="ks-kicker">Profile</span>
+                    <div style="font-size:.95rem;font-weight:500;">@Profile.Email</div>
+                    <small style="color:#717176;">@Profile.PhoneNumber</small>
+                </div>
+                <div class="ks-account-kpi">
+                    <span class="ks-kicker">Membership</span>
+                    <div style="font-family:var(--ks-serif);font-size:1.8rem;">@Profile.LoyaltyTier</div>
+                    <small style="color:#717176;">@Profile.LoyaltyPoints points</small>
+                </div>
+                <div class="ks-account-kpi">
+                    <span class="ks-kicker">KAPSONS NOW</span>
+                    <div style="font-size:.95rem;">@(Session.KapNow?.HubName ?? "No hub selected")</div>
+                    <small style="color:#717176;">@(Session.KapNow?.Pincode ?? "Check a pincode to shop a hub")</small>
+                    <form method="post" action="/identity/customer/logout" style="margin-top:14px;">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="/kapnow" />
+                        <button type="submit" class="ks-btn ks-btn-sm ks-btn-outline">Sign out</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">Orders</span>
+                    <h2>Your orders</h2>
+                </div>
+            </div>
+            @if (Orders.Count == 0)
+            {
+                <div class="ks-empty">
+                    <h3>No orders yet</h3>
+                    <p>Orders placed from KAPSONS NOW appear here.</p>
+                    <a class="ks-btn ks-btn-dark" href="/kapnow">Shop the hub</a>
+                </div>
+            }
+            else
+            {
+                <div style="display:grid;gap:16px;">
+                    @foreach (var order in Orders)
+                    {
+                        <article style="border:1px solid #e7e5e0;padding:22px;background:#fff;">
+                            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                                <strong>@order.OrderNumber</strong>
+                                <span>@(order.FulfillmentType == "KapsonsNow" ? "30-minute delivery" : "Click & Collect") · ₹@order.TotalAmount.ToString("N0")</span>
+                            </div>
+                            <div style="margin-top:10px;font-size:.84rem;color:#3f3f42;">
+                                @foreach (var line in order.Items)
+                                {
+                                    <div>@line.BrandName — @line.ProductName · @line.SelectedSize × @line.Quantity</div>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="ks-account-auth-grid">
+                <section class="ks-account-card">
+                    <span class="ks-kicker">Existing client</span>
+                    <h2 style="margin:0 0 18px;font-family:var(--ks-serif);font-size:2rem;font-weight:400;">Sign in</h2>
+                    <form method="post" action="/identity/customer/login">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="/kapnow/account" />
+                        <div class="ks-form-field">
+                            <label>Email or phone</label>
+                            <input name="identifier" required />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Password</label>
+                            <input name="password" type="password" required />
+                        </div>
+                        <button type="submit" class="ks-btn ks-btn-dark ks-btn-full">Sign in</button>
+                    </form>
+                </section>
+                <section class="ks-account-card ks-account-card-stone">
+                    <span class="ks-kicker ks-kicker-accent">New to Kapson</span>
+                    <h2 style="margin:0 0 18px;font-family:var(--ks-serif);font-size:2rem;font-weight:400;">Register</h2>
+                    <form method="post" action="/identity/customer/register">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="/kapnow/account" />
+                        <div class="ks-form-field">
+                            <label>Full name</label>
+                            <input name="fullName" required />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Email</label>
+                            <input name="email" type="email" required />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Phone</label>
+                            <input name="phoneNumber" required />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Password</label>
+                            <input name="password" type="password" minlength="8" required />
+                        </div>
+                        <input type="hidden" name="preferredStoreCode" value="@Session.KapNow?.HubStoreCode" />
+                        <button type="submit" class="ks-btn ks-btn-dark ks-btn-full">Create account</button>
+                    </form>
+                </section>
+            </div>
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+
+    private CustomerProfileDto? Profile { get; set; }
+    private IReadOnlyList<StoreOrderSummaryDto> Orders { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ctx = HttpContextAccessor.HttpContext;
+        if (ctx is null) return;
+
+        var auth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.AuthenticateAsync(
+            ctx, PlatformAuthSchemes.CustomerCookie);
+        var id = auth.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(id)) return;
+
+        Profile = await CustomerAuthService.GetProfileAsync(id);
+        if (Profile is not null)
+            Orders = await KapNowService.GetOrdersAsync(Profile.Email);
+    }
+}

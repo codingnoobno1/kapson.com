@@ -393,10 +393,14 @@ public sealed class StorefrontRepository(
             .Where(p => p.TenantKey == tenantKey && skuSet.Contains(p.SkuCode))
             .ToDictionaryAsync(p => p.SkuCode, StringComparer.OrdinalIgnoreCase, ct);
 
+        var isPickup = string.Equals(request.FulfillmentType, "StorePickup", StringComparison.OrdinalIgnoreCase);
+        var isKapNow = string.Equals(request.FulfillmentType, "KapsonsNow", StringComparison.OrdinalIgnoreCase);
+        if (isKapNow && string.IsNullOrWhiteSpace(request.PickupStoreCode))
+            return (null, "Choose a KAPSONS NOW hub for 30-minute delivery.");
+
         string? pickupStoreName = null;
-        var holdStoreCode = request.PickupStoreCode ?? "STR-CHD-01";
-        if (string.Equals(request.FulfillmentType, "StorePickup", StringComparison.OrdinalIgnoreCase) &&
-            !string.IsNullOrWhiteSpace(request.PickupStoreCode))
+        var holdStoreCode = isKapNow ? request.PickupStoreCode!.Trim() : request.PickupStoreCode ?? "STR-CHD-01";
+        if ((isPickup || isKapNow) && !string.IsNullOrWhiteSpace(request.PickupStoreCode))
         {
             var store = await db.StoreLocations.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.TenantKey == tenantKey && s.StoreCode == request.PickupStoreCode, ct);
@@ -411,11 +415,26 @@ public sealed class StorefrontRepository(
             if (!catalogMap.TryGetValue(line.SkuCode, out var prod))
                 return (null, $"Product '{line.ProductName}' is no longer available.");
 
-            var reserved = await stockHolds.TryReserveAsync(holdStoreCode, prod.SkuCode, line.Quantity, Math.Max(1, prod.GlobalAvailableQty), TimeSpan.FromMinutes(15), ct);
+            decimal unitPrice = prod.SellingPrice;
+            decimal mrp = prod.Mrp;
+            var reserveCap = Math.Max(1, prod.GlobalAvailableQty);
+            if (isKapNow)
+            {
+                if (storefrontAdmin is null)
+                    return (null, "KAPSONS NOW hub stock is not available for this order.");
+
+                var hubQty = await storefrontAdmin.GetComputedOnlineQtyAsync(holdStoreCode, prod.SkuCode, tenantKey, ct);
+                reserveCap = hubQty;
+                var (hubSelling, hubMrp, _) = await storefrontAdmin.TryResolveHubPriceAsync(holdStoreCode, prod.SkuCode, tenantKey, ct);
+                unitPrice = hubSelling ?? prod.SellingPrice;
+                mrp = hubMrp ?? prod.Mrp;
+            }
+
+            var reserved = await stockHolds.TryReserveAsync(holdStoreCode, prod.SkuCode, line.Quantity, reserveCap, TimeSpan.FromMinutes(15), ct);
             if (!reserved)
                 return (null, $"Insufficient stock for {prod.ProductName}.");
 
-            subtotal += prod.SellingPrice * line.Quantity;
+            subtotal += unitPrice * line.Quantity;
             orderItems.Add(new StoreOrderItemEntity
             {
                 SkuCode = prod.SkuCode,
@@ -425,8 +444,8 @@ public sealed class StorefrontRepository(
                 ImageUrl = prod.ImageUrl,
                 ColourName = prod.ColourName,
                 SelectedSize = string.IsNullOrWhiteSpace(line.SelectedSize) ? "M" : line.SelectedSize,
-                UnitPrice = prod.SellingPrice,
-                Mrp = prod.Mrp,
+                UnitPrice = unitPrice,
+                Mrp = mrp,
                 Quantity = line.Quantity
             });
         }

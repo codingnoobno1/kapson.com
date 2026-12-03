@@ -1,0 +1,159 @@
+@page "/kapnow"
+@inject IKapNowService KapNowService
+@inject StorefrontSessionViewModel Session
+@inject NavigationManager Nav
+
+<PageTitle>KAPSONS NOW | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+    <KapNowChrome />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <a href="/about">About</a>
+                <span>/</span>
+                <span>KAPSONS NOW</span>
+            </nav>
+            <h1>@(ShowPincode ? "Where should we deliver?" : HubTitle)</h1>
+            <p>@(ShowPincode
+                ? "Enter your pincode. Elante and South Delhi hubs deliver in 30 minutes. Every other pincode is Click & Collect."
+                : Session.KapNow?.Message)</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap ks-kapnow-main">
+        @if (ShowPincode)
+        {
+            <form class="ks-kapnow-pin-card" @onsubmit="CheckAsync" @onsubmit:preventDefault="true">
+                <label for="kapnow-pin">Pincode</label>
+                <div class="ks-kapnow-pin-row">
+                    <input id="kapnow-pin" inputmode="numeric" maxlength="6" placeholder="160002" @bind="PincodeInput" @bind:event="oninput" />
+                    <button type="submit" class="ks-btn ks-btn-dark" disabled="@Checking">@(Checking ? "Checking…" : "Check pincode")</button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(PinError))
+                {
+                    <p class="ks-kapnow-error">@PinError</p>
+                }
+                <p class="ks-kapnow-hint">Elante: 160002, 160003, 160020, 160036 until 21:30. South Delhi: 110048, 110017, 110019, 110024 until 22:30.</p>
+            </form>
+        }
+        else if (Home is not null)
+        {
+            <div class="ks-kapnow-status @(Session.KapNow?.OffersThirtyMinuteDelivery == true ? "is-now" : "is-collect")" role="status">
+                @if (Session.KapNow?.OffersThirtyMinuteDelivery == true)
+                {
+                    <strong>30-minute delivery from @Session.KapNow.HubName</strong>
+                }
+                else if (Session.KapNow?.InHub == true)
+                {
+                    <strong>@Session.KapNow.HubName · Click &amp; Collect tonight</strong>
+                }
+                else
+                {
+                    <strong>Click &amp; Collect only</strong>
+                }
+                <span>@Session.KapNow?.Message</span>
+            </div>
+
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">Brand houses at this stop</span>
+                    <h2>@(string.IsNullOrWhiteSpace(Brand) ? "Featured styles" : "Browse")</h2>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Brand))
+                {
+                    <a class="ks-text-action" href="/kapnow">All featured</a>
+                }
+            </div>
+
+            <div class="ks-tabs" role="tablist" aria-label="Hub brands">
+                <a class="ks-tab @(string.IsNullOrWhiteSpace(Brand) ? "active" : null)" href="/kapnow">All</a>
+                @foreach (var brand in Home.Brands)
+                {
+                    <a class="ks-tab @(string.Equals(Brand, brand.Slug, StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/kapnow?brand=@brand.Slug">@brand.BrandName</a>
+                }
+            </div>
+
+            @if (Home.Styles.Count == 0)
+            {
+                <div class="ks-empty">
+                    <h3>No styles for this filter</h3>
+                    <p>This stop is using the same kapson.com catalog. Try another house.</p>
+                </div>
+            }
+            else
+            {
+                <div class="ks-grid-4">
+                    @foreach (var item in Home.Styles)
+                    {
+                        <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow?brand={item.BrandSlug}")" />
+                    }
+                </div>
+            }
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "change")] public string? Change { get; set; }
+    [SupplyParameterFromQuery(Name = "brand")] public string? Brand { get; set; }
+
+    private string PincodeInput { get; set; } = string.Empty;
+    private string? PinError { get; set; }
+    private bool Checking { get; set; }
+    private KapNowHubHome? Home { get; set; }
+
+    private bool ShowPincode => Session.KapNow is not { IsValidPincode: true } || string.Equals(Change, "1", StringComparison.Ordinal);
+
+    private string HubTitle => Session.KapNow?.InHub == true
+        ? Session.KapNow.HubName ?? "Your hub"
+        : "Click & Collect";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ShowPincode)
+        {
+            PincodeInput = Session.KapNow?.Pincode ?? PincodeInput;
+            Home = null;
+            return;
+        }
+
+        var fresh = await KapNowService.CheckPincodeAsync(Session.KapNow!.Pincode);
+        Session.SetKapNow(fresh);
+        Home = await KapNowService.GetHubHomeAsync(fresh, Brand);
+    }
+
+    private async Task CheckAsync()
+    {
+        PinError = null;
+        Checking = true;
+        try
+        {
+            var result = await KapNowService.CheckPincodeAsync(PincodeInput);
+            if (!result.IsValidPincode)
+            {
+                PinError = result.Message;
+                return;
+            }
+
+            Session.SetKapNow(result);
+            if (string.Equals(Change, "1", StringComparison.Ordinal))
+            {
+                Nav.NavigateTo(string.IsNullOrWhiteSpace(Brand) ? "/kapnow" : $"/kapnow?brand={Uri.EscapeDataString(Brand)}");
+                return;
+            }
+
+            Home = await KapNowService.GetHubHomeAsync(result, Brand);
+        }
+        finally
+        {
+            Checking = false;
+        }
+    }
+}

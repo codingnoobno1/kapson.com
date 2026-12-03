@@ -1,0 +1,120 @@
+@page "/about"
+@inject IStorefrontManager StorefrontService
+@inject IKapNowService KapNowService
+
+<PageTitle>About Us | KAPSON</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span>/</span>
+                <span>About Us</span>
+            </nav>
+            <h1>Door to global fashion.</h1>
+            <p>KAPSON is North India's multi-brand fashion house. Since 1989 we have brought authorized international boutiques and our own labels to stores across the region — and now to your door.</p>
+        </div>
+    </section>
+
+    <section class="ks-section" style="padding-top:8px;">
+        <div class="ks-wrap ks-editorial-split">
+            <div class="ks-editorial-split-media">
+                <img src="_content/Vispl_Kapson.UI/images/editorial/store-interior.jpg" alt="Kapson store interior" />
+            </div>
+            <div class="ks-editorial-split-body">
+                <span class="ks-kicker">Since 1989</span>
+                <h2>Who Kapsons is</h2>
+                <p>Kapsons Retail is a fashion house, not a single brand. Tommy Hilfiger, Calvin Klein, Levi's, and Puma sit beside Kap Men, Kap Women, and KapKids — edited for North India and sold in our own stores.</p>
+                <p>The house began in Chandigarh and grew through Punjab and Delhi. The same edit is on kapson.com: browse the houses, reserve Click &amp; Collect, or open KAPSONS NOW when a dark store can reach your pincode in 30 minutes.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="ks-section ks-section-stone">
+        <div class="ks-wrap">
+            <div class="ks-section-head">
+                <div>
+                    <span class="ks-kicker">North India</span>
+                    <h2>Stores</h2>
+                    <p>Flagship floors and KAPSONS NOW hubs. Warehouses stay off the website.</p>
+                </div>
+                <a class="ks-text-action" href="/stores">Store locator</a>
+            </div>
+            @if (Stores.Count == 0)
+            {
+                <div class="ks-empty">
+                    <h3>Store list is loading</h3>
+                    <p>Chandigarh, Mohali, Ludhiana, Jalandhar, and New Delhi.</p>
+                </div>
+            }
+            else
+            {
+                <div class="ks-about-stores">
+                    @foreach (var store in Stores)
+                    {
+                        <article class="ks-about-store">
+                            <span class="ks-kicker">@store.City</span>
+                            <h3>@store.Name</h3>
+                            <p>@store.Address</p>
+                            <p class="ks-about-store-meta">@store.Pincode · @store.OpeningHours</p>
+                            @if (HubCodes.Contains(store.StoreCode))
+                            {
+                                <span class="ks-service-tag">KAPSONS NOW hub</span>
+                            }
+                            else if (store.ClickAndCollectEnabled)
+                            {
+                                <span class="ks-service-tag">Click &amp; Collect</span>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="ks-section" id="our-app">
+        <div class="ks-wrap">
+            <div class="ks-our-app">
+                <div>
+                    <span class="ks-kicker ks-kicker-accent">Our app</span>
+                    <h2>KAPSONS NOW</h2>
+                    <p>30-minute delivery from Kapson dark stores, plus Click &amp; Collect when your pincode sits outside a hub. Same houses, same prices, same bag as kapson.com.</p>
+                    <a class="ks-btn ks-btn-dark" href="/kapnow">Open KAPSONS NOW</a>
+                </div>
+                <ul class="ks-our-app-points">
+                    <li>
+                        <strong>30-minute delivery</strong>
+                        <span>Elante and South Delhi hubs, for the pincodes those dark stores serve, until the evening cutoff.</span>
+                    </li>
+                    <li>
+                        <strong>Click &amp; Collect</strong>
+                        <span>Any other pincode reserves the style at a Kapson store. There is no 30-minute promise outside a hub.</span>
+                    </li>
+                    <li>
+                        <strong>Your account</strong>
+                        <span>Register, sign in, and see the orders you place from the app.</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private IReadOnlyList<StoreLocationDto> Stores { get; set; } = [];
+    private HashSet<string> HubCodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        HubCodes = (await KapNowService.GetHubLocationCodesAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Stores = (await StorefrontService.GetStoresAsync())
+            .OrderBy(s => s.City)
+            .ThenBy(s => s.Name)
+            .ToList();
+    }
+}

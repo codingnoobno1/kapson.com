@@ -1,0 +1,111 @@
+@page "/kapnow/product/{SkuCode}"
+@inject IKapNowService KapNowService
+@inject StorefrontSessionViewModel Session
+
+<PageTitle>@(View is null ? "Style" : $"{View.Detail.Product.BrandName} {View.Detail.Product.ProductName}") | KAPSONS NOW</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader ActiveBrand="View?.Detail.Brand" />
+    <KapNowChrome />
+
+    @if (View is null)
+    {
+        <main class="ks-wrap" style="padding:72px 0;">
+            <div class="ks-empty">
+                <h3>Style unavailable</h3>
+                <p>This SKU is not in the kapson.com catalog.</p>
+                <a class="ks-btn ks-btn-dark" href="/kapnow">Back to KAPSONS NOW</a>
+            </div>
+        </main>
+    }
+    else
+    {
+        var item = View.Detail.Product;
+        <div class="ks-wrap" style="padding-top:24px;">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/kapnow">KAPSONS NOW</a>
+                <span>/</span>
+                <a href="/kapnow?brand=@item.BrandSlug">@item.BrandName</a>
+                <span>/</span>
+                <span>@item.ProductName</span>
+            </nav>
+        </div>
+
+        <section class="ks-wrap ks-pdp-grid">
+            <div class="ks-pdp-gallery">
+                <div class="ks-pdp-main-img">
+                    <img src="@item.ImageUrl" alt="@item.BrandName @item.ProductName" />
+                </div>
+            </div>
+            <div class="ks-pdp-info">
+                <a class="ks-pdp-brand-link" href="/kapnow?brand=@item.BrandSlug">@item.BrandName</a>
+                <h1>@item.ProductName</h1>
+                <div class="ks-pdp-price-block">
+                    <span class="ks-pdp-price">₹@View.Price.ToString("N0")</span>
+                    @if (View.Mrp > View.Price)
+                    {
+                        <span class="ks-pdp-mrp">₹@View.Mrp.ToString("N0")</span>
+                    }
+                </div>
+                <p class="ks-pdp-tax">@View.PriceSource · Hub stock @View.HubOnHandQty · Style @item.StyleCode · @item.ColourName</p>
+
+                <div class="ks-kapnow-delivery @(View.HubDeliversInThirtyMinutes ? "is-now" : "is-collect")" role="status">
+                    <span class="ks-kicker">@(View.HubDeliversInThirtyMinutes ? "30-minute delivery" : "Delivery from this hub")</span>
+                    <p>@View.DeliveryNote</p>
+                </div>
+
+                <div class="ks-pdp-block">
+                    <div class="ks-pdp-block-head">
+                        <span>Size @(string.IsNullOrWhiteSpace(SelectedSize) ? "" : $"— {SelectedSize}")</span>
+                    </div>
+                    <div class="ks-pdp-sizes">
+                        @foreach (var size in View.Sizes)
+                        {
+                            var s = size;
+                            <button type="button" class="ks-pdp-size-btn @(SelectedSize == s ? "selected" : null)" @onclick="() => SelectedSize = s">@s</button>
+                        }
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(AddedMessage))
+                {
+                    <p class="ks-kapnow-added">@AddedMessage <a href="/kapnow/bag">View bag</a></p>
+                }
+
+                <button type="button" class="ks-btn ks-btn-dark ks-btn-full" @onclick="AddAsync">Add to bag</button>
+                <p class="ks-pdp-tax">@item.Description</p>
+            </div>
+        </section>
+    }
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [Parameter] public string SkuCode { get; set; } = string.Empty;
+
+    private KapNowProductView? View { get; set; }
+    private string SelectedSize { get; set; } = string.Empty;
+    private string? AddedMessage { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        KapNowPincodeResult? service = null;
+        if (Session.KapNow is { IsValidPincode: true } pin)
+            service = await KapNowService.CheckPincodeAsync(pin.Pincode);
+
+        if (service is not null)
+            Session.SetKapNow(service);
+
+        View = await KapNowService.GetProductAsync(SkuCode, service);
+        SelectedSize = View?.Sizes.FirstOrDefault() ?? string.Empty;
+        AddedMessage = null;
+    }
+
+    private void AddAsync()
+    {
+        if (View is null) return;
+        Session.AddToBag(View.Detail.Product, SelectedSize, 1, View.Price, View.Mrp);
+        AddedMessage = $"{View.Detail.Product.ProductName} · size {SelectedSize} is in your bag.";
+    }
+}

@@ -1,0 +1,257 @@
+@page "/kapnow/bag"
+@implements IDisposable
+@inject IKapNowService KapNowService
+@inject ICustomerAuthService CustomerAuth
+@inject IHttpContextAccessor HttpContextAccessor
+@inject StorefrontSessionViewModel Session
+
+<PageTitle>Bag | KAPSONS NOW</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+    <KapNowChrome />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/kapnow">KAPSONS NOW</a>
+                <span>/</span>
+                <span>Bag</span>
+            </nav>
+            <h1>Bag</h1>
+            <p>@(Service?.Message ?? "Check a pincode before checkout. Outside a hub, the order is Click & Collect.")</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap ks-kapnow-main">
+        @if (CompletedOrder is not null)
+        {
+            <div class="ks-order-confirm">
+                <span class="ks-kicker ks-kicker-accent">Order placed</span>
+                <h2 style="margin:0 0 12px;font-family:var(--ks-serif);font-size:clamp(1.75rem, 4vw, 2.3rem);font-weight:400;">Thank you, @CompletedOrder.CustomerName.</h2>
+                <p>
+                    <strong>@CompletedOrder.OrderNumber</strong>
+                    @if (CompletedOrder.FulfillmentType == "KapsonsNow")
+                    {
+                        <span> is a KAPSONS NOW 30-minute delivery.</span>
+                    }
+                    else
+                    {
+                        <span> is Click &amp; Collect@(string.IsNullOrWhiteSpace(CompletedOrder.PickupStoreName) ? "" : $" at {CompletedOrder.PickupStoreName}").</span>
+                    }
+                </p>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;">
+                    <a class="ks-btn ks-btn-dark" href="/kapnow">Continue</a>
+                    <a class="ks-btn ks-btn-outline" href="/kapnow/account">Orders</a>
+                </div>
+            </div>
+        }
+        else if (Session.BagItems.Count == 0)
+        {
+            <div class="ks-empty">
+                <h3>Your bag is empty</h3>
+                <p>Add a style from the hub, then come back to place the order.</p>
+                <a class="ks-btn ks-btn-dark" href="/kapnow">Browse KAPSONS NOW</a>
+            </div>
+        }
+        else
+        {
+            <div class="ks-bag-grid">
+                <div>
+                    @foreach (var item in Session.BagItems)
+                    {
+                        <div class="ks-bag-row">
+                            <a class="ks-bag-thumb" href="/kapnow/product/@item.SkuCode">
+                                <img src="@item.ImageUrl" alt="@item.ProductName" />
+                            </a>
+                            <div>
+                                <a class="ks-card-brand" href="/kapnow?brand=@item.BrandSlug">@item.BrandName</a>
+                                <h3 style="margin:4px 0 6px;font-size:1rem;font-weight:400;">
+                                    <a href="/kapnow/product/@item.SkuCode">@item.ProductName</a>
+                                </h3>
+                                <div style="font-size:.8rem;color:#717176;">@item.ColourName · Size @item.SelectedSize</div>
+                                <div class="ks-qty-box">
+                                    <button type="button" @onclick="() => Session.UpdateQuantity(item.SkuCode, item.SelectedSize, -1)">−</button>
+                                    <span>@item.Quantity</span>
+                                    <button type="button" @onclick="() => Session.UpdateQuantity(item.SkuCode, item.SelectedSize, 1)">+</button>
+                                </div>
+                            </div>
+                            <div class="ks-bag-price">₹@((item.UnitPrice * item.Quantity).ToString("N0"))</div>
+                        </div>
+                    }
+                </div>
+
+                <aside class="ks-summary-box">
+                    <h2>Checkout</h2>
+
+                    @if (Service?.OffersThirtyMinuteDelivery == true)
+                    {
+                        <div class="ks-kapnow-fulfil">
+                            <button type="button" class="ks-btn ks-btn-sm @(FulfillmentType == "KapsonsNow" ? "ks-btn-dark" : "ks-btn-outline")" @onclick='() => FulfillmentType = "KapsonsNow"'>30-minute delivery</button>
+                            <button type="button" class="ks-btn ks-btn-sm @(FulfillmentType == "StorePickup" ? "ks-btn-dark" : "ks-btn-outline")" @onclick='() => FulfillmentType = "StorePickup"'>Click &amp; Collect</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ks-kapnow-delivery is-collect" role="status">
+                            <span class="ks-kicker">Click &amp; Collect</span>
+                            <p>@(Service?.Message ?? "30-minute delivery is not available until you check a hub pincode.")</p>
+                        </div>
+                    }
+
+                    <div class="ks-summary-line"><span>Subtotal</span><span>₹@Session.BagSubtotal.ToString("N0")</span></div>
+
+                    <div class="ks-form-field">
+                        <label>Full name</label>
+                        <input @bind="CustomerName" placeholder="Aarav Mehta" />
+                    </div>
+                    <div class="ks-form-field">
+                        <label>Email</label>
+                        <input type="email" @bind="CustomerEmail" placeholder="shopper@kapson.com" />
+                    </div>
+                    <div class="ks-form-field">
+                        <label>Phone</label>
+                        <input @bind="CustomerPhone" placeholder="+91 98765 00101" />
+                    </div>
+
+                    @if (FulfillmentType == "KapsonsNow" && Service?.OffersThirtyMinuteDelivery == true)
+                    {
+                        <div class="ks-form-field">
+                            <label>Delivery address</label>
+                            <input @bind="ShippingAddress" placeholder="House, street, locality" />
+                        </div>
+                        <div class="ks-form-field">
+                            <label>Pincode</label>
+                            <input value="@Service.Pincode" readonly />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ks-form-field">
+                            <label>Pickup store</label>
+                            <select @bind="PickupStoreCode">
+                                @foreach (var store in PickupStores)
+                                {
+                                    <option value="@store.StoreCode">@store.Name (@store.City)</option>
+                                }
+                            </select>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(OrderError))
+                    {
+                        <p class="ks-kapnow-error">@OrderError</p>
+                    }
+
+                    <button type="button" class="ks-btn ks-btn-dark ks-btn-full" disabled="@Submitting" @onclick="PlaceAsync">
+                        @(Submitting ? "Placing…" : FulfillmentType == "KapsonsNow" ? "Place 30-minute order" : "Place Click & Collect order")
+                    </button>
+                </aside>
+            </div>
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private KapNowPincodeResult? Service { get; set; }
+    private IReadOnlyList<StoreLocationDto> PickupStores { get; set; } = [];
+    private string FulfillmentType { get; set; } = "StorePickup";
+    private string? PickupStoreCode { get; set; }
+    private string CustomerName { get; set; } = string.Empty;
+    private string CustomerEmail { get; set; } = string.Empty;
+    private string CustomerPhone { get; set; } = string.Empty;
+    private string ShippingAddress { get; set; } = string.Empty;
+    private string? CustomerId { get; set; }
+    private string? OrderError { get; set; }
+    private bool Submitting { get; set; }
+    private StoreOrderSummaryDto? CompletedOrder { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnSessionChanged;
+        await ReloadAsync();
+
+        var principal = HttpContextAccessor.HttpContext?.User;
+        if (principal?.Identity?.IsAuthenticated == true &&
+            string.Equals(principal.FindFirst("auth_zone")?.Value, "customer", StringComparison.OrdinalIgnoreCase))
+        {
+            CustomerId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(CustomerId))
+            {
+                var profile = await CustomerAuth.GetProfileAsync(CustomerId);
+                if (profile is not null)
+                {
+                    CustomerName = profile.FullName;
+                    CustomerEmail = profile.Email;
+                    CustomerPhone = profile.PhoneNumber;
+                }
+            }
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        PickupStores = await KapNowService.GetPickupStoresAsync();
+        if (Session.KapNow is { IsValidPincode: true } pin)
+            Service = await KapNowService.CheckPincodeAsync(pin.Pincode);
+        else
+            Service = Session.KapNow;
+
+        var offer = Service?.OffersThirtyMinuteDelivery == true;
+        FulfillmentType = offer ? "KapsonsNow" : "StorePickup";
+        PickupStoreCode = Service?.Store?.ClickAndCollectEnabled == true
+            ? Service.Store.StoreCode
+            : PickupStores.FirstOrDefault()?.StoreCode;
+
+        if (Service is not null)
+            Session.SetKapNow(Service);
+    }
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task PlaceAsync()
+    {
+        OrderError = null;
+        if (string.IsNullOrWhiteSpace(CustomerName) || string.IsNullOrWhiteSpace(CustomerEmail) || string.IsNullOrWhiteSpace(CustomerPhone))
+        {
+            OrderError = "Enter your name, email, and phone.";
+            return;
+        }
+
+        var deliver = FulfillmentType == "KapsonsNow" && Service?.OffersThirtyMinuteDelivery == true;
+        Submitting = true;
+        try
+        {
+            var (order, error) = await KapNowService.PlaceOrderAsync(new CreateStoreOrderRequest
+            {
+                CustomerId = CustomerId,
+                CustomerName = CustomerName,
+                CustomerEmail = CustomerEmail,
+                CustomerPhone = CustomerPhone,
+                FulfillmentType = deliver ? "KapsonsNow" : "StorePickup",
+                PickupStoreCode = deliver ? Service?.HubStoreCode : PickupStoreCode,
+                ShippingAddress = deliver ? ShippingAddress : null,
+                City = Service?.HubCity,
+                Pincode = Service?.Pincode,
+                Items = Session.BagItems.ToList()
+            });
+
+            if (order is null)
+            {
+                OrderError = error ?? "The order could not be placed.";
+                return;
+            }
+
+            CompletedOrder = order;
+            Session.ClearBag();
+        }
+        finally
+        {
+            Submitting = false;
+        }
+    }
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+}

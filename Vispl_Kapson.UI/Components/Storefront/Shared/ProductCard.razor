@@ -1,5 +1,5 @@
 <article class="ks-card">
-    <a class="ks-card-media" href="/product/@Product.SkuCode" aria-label="@Product.ProductName">
+    <a class="ks-card-media" href="@StyleHref" aria-label="@Product.ProductName">
         <img src="@Product.ImageUrl" alt="@Product.BrandName @Product.ProductName" loading="lazy" />
         @if (Product.DiscountPercent > 0)
         {
@@ -18,7 +18,7 @@
     </a>
 
     <div class="ks-card-brand-row">
-        <a class="ks-card-brand" href="/b/@Product.BrandSlug">@Product.BrandName</a>
+        <a class="ks-card-brand" href="@HouseHref">@Product.BrandName</a>
         @if (ShowHouseLabel)
         {
             <span class="ks-card-house-flag">
@@ -28,7 +28,7 @@
     </div>
 
     <h3 class="ks-card-title">
-        <a href="/product/@Product.SkuCode">@Product.ProductName</a>
+        <a href="@StyleHref">@Product.ProductName</a>
     </h3>
 
     <div class="ks-card-price-row">
@@ -48,6 +48,11 @@
 @code {
     [Parameter, EditorRequired] public required CatalogProductDto Product { get; set; }
     [Parameter] public bool ShowHouseLabel { get; set; }
+    [Parameter] public string? ProductHref { get; set; }
+    [Parameter] public string? BrandHref { get; set; }
+
+    private string StyleHref => string.IsNullOrWhiteSpace(ProductHref) ? $"/product/{Product.SkuCode}" : ProductHref;
+    private string HouseHref => string.IsNullOrWhiteSpace(BrandHref) ? $"/b/{Product.BrandSlug}" : BrandHref;
 
     private string[] Sizes => Product.AvailableSizes
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

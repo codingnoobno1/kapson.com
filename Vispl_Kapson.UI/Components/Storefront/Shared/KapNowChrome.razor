@@ -1,0 +1,26 @@
+@inject StorefrontSessionViewModel Session
+
+<nav class="ks-kapnow-bar" aria-label="KAPSONS NOW">
+    <div class="ks-wrap ks-kapnow-bar-inner">
+        <a class="ks-kapnow-mark" href="/kapnow">KAPSONS NOW</a>
+        @if (Session.KapNow is { IsValidPincode: true } pin)
+        {
+            <span class="ks-kapnow-pin">
+                @pin.Pincode
+                ·
+                @(pin.OffersThirtyMinuteDelivery ? "30-minute delivery" : "Click & Collect")
+                @if (!string.IsNullOrWhiteSpace(pin.HubName))
+                {
+                    <text> · @pin.HubName</text>
+                }
+            </span>
+        }
+        <div class="ks-kapnow-links">
+            <a href="/kapnow">Shop</a>
+            <a href="/kapnow?change=1">Pincode</a>
+            <a href="/kapnow/bag">Bag (@Session.BagCount)</a>
+            <a href="/kapnow/account">Account</a>
+            <a href="/about">About</a>
+        </div>
+    </div>
+</nav>

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
 using Vispl_Kapson.Api.Middleware;
 using Vispl_Kapson.BM.ITF;
 using Vispl_Kapson.Composition;
@@ -82,7 +83,9 @@ if (!app.Environment.IsDevelopment())
     }
 }
 
-app.UseStaticFiles();
+var apkTypes = new FileExtensionContentTypeProvider();
+apkTypes.Mappings[".apk"] = "application/vnd.android.package-archive";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = apkTypes });
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<MobileChannelGateMiddleware>();
