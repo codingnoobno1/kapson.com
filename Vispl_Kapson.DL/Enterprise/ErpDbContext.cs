@@ -1428,6 +1428,8 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                 CREATE INDEX [IX_PosBillLines_PosBillId] ON [pos].[PosBillLines] ([PosBillId]);
             END;
 
+            IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'erp') EXEC('CREATE SCHEMA [erp]');
+
             IF OBJECT_ID('erp.UserThemePreferences', 'U') IS NULL
             BEGIN
                 CREATE TABLE [erp].[UserThemePreferences] (
