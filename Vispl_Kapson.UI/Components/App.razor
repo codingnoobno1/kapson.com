@@ -10,13 +10,29 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="_content/Vispl_Kapson.UI/site.css?v=20261129-8" />
-    <link rel="stylesheet" href="_content/Vispl_Kapson.UI/vispl-shell.css?v=20261130-2" />
+    <link rel="stylesheet" href="_content/Vispl_Kapson.UI/vispl-shell.css?v=20261203-1" />
     <link rel="stylesheet" href="_content/Vispl_Kapson.UI/storefront.css?v=20261129-8" />
+    <script>
+        (function () {
+            try {
+                if (!location.pathname.toLowerCase().startsWith('/kapmanage')) return;
+                var raw = localStorage.getItem('vispl_erp_theme_v1');
+                if (!raw) return;
+                var p = JSON.parse(raw);
+                if (!p || !p.vars) return;
+                var r = document.documentElement;
+                for (var k in p.vars) { if (Object.prototype.hasOwnProperty.call(p.vars, k)) r.style.setProperty(k, p.vars[k]); }
+                r.setAttribute('data-vispl-theme', p.key || 'kapson-navy');
+                r.setAttribute('data-vispl-dark', p.isDark ? 'true' : 'false');
+            } catch (_) { }
+        })();
+    </script>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script>window.visplScrollTo = function (id) { var el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };</script>
+    <script src="_content/Vispl_Kapson.UI/vispl-theme.js?v=20261203-1"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

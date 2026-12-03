@@ -319,6 +319,7 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
     // Phase 1 Step 5 — Touch POS Counter Billing ([pos] schema)
     public DbSet<PosBillEntity> PosBills => Set<PosBillEntity>();
     public DbSet<PosBillLineEntity> PosBillLines => Set<PosBillLineEntity>();
+    public DbSet<ErpUserThemePreferenceEntity> UserThemePreferences => Set<ErpUserThemePreferenceEntity>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -651,6 +652,17 @@ public sealed class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbCon
             e.Property(x => x.DiscountAmount).HasPrecision(18, 2);
             e.Property(x => x.GstRatePercent).HasPrecision(5, 2);
             e.Property(x => x.LineNetAmount).HasPrecision(18, 2);
+        });
+
+        builder.Entity<ErpUserThemePreferenceEntity>(e =>
+        {
+            e.ToTable("UserThemePreferences", "erp");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantKey, x.UserKey }).IsUnique();
+            e.Property(x => x.TenantKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.UserKey).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ThemeKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.CustomPrimaryHex).HasMaxLength(16);
         });
     }
 }
@@ -1415,8 +1427,31 @@ public sealed class ErpSeeder(ErpDbContext db, ILogger<ErpSeeder> logger)
                 );
                 CREATE INDEX [IX_PosBillLines_PosBillId] ON [pos].[PosBillLines] ([PosBillId]);
             END;
+
+            IF OBJECT_ID('erp.UserThemePreferences', 'U') IS NULL
+            BEGIN
+                CREATE TABLE [erp].[UserThemePreferences] (
+                    [Id] bigint IDENTITY(1,1) PRIMARY KEY,
+                    [TenantKey] nvarchar(64) NOT NULL,
+                    [UserKey] nvarchar(200) NOT NULL,
+                    [ThemeKey] nvarchar(64) NOT NULL,
+                    [CustomPrimaryHex] nvarchar(16) NULL,
+                    [UpdatedUtc] datetimeoffset NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_UserThemePreferences_Tenant_User] ON [erp].[UserThemePreferences] ([TenantKey], [UserKey]);
+            END;
             """;
 
         await db.Database.ExecuteSqlRawAsync(sql, ct);
     }
+}
+
+public sealed class ErpUserThemePreferenceEntity
+{
+    public long Id { get; set; }
+    public string TenantKey { get; set; } = "kapson";
+    public string UserKey { get; set; } = string.Empty;
+    public string ThemeKey { get; set; } = "kapson-navy";
+    public string? CustomPrimaryHex { get; set; }
+    public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -2,6 +2,7 @@
 @inject NavigationManager Navigation
 @inject IOptions<PortalRoutingOptions> Routing
 @inject IJSRuntime JS
+@inject IUserThemePreferenceManager UserThemes
 
 <header class="vispl-topbar">
     <button type="button" class="vispl-burger" @onclick="() => SidebarOpen = !SidebarOpen" aria-label="Toggle sidebar">
@@ -72,6 +73,9 @@
     </div>
 
     <div class="vispl-topbar-user">
+        <button type="button" class="vispl-theme-trigger" title="Change Enterprise Theme (30+ presets)" @onclick="OpenThemeModal">
+            🎨 Theme
+        </button>
         <span class="vispl-user-avatar" aria-hidden="true">@UserInitials</span>
         <span class="vispl-user-meta">
             <strong>@DisplayName</strong>
@@ -222,6 +226,18 @@
     </div>
 </div>
 
+<VisplThemeModal IsOpen="@_themeModalOpen"
+                 ActiveThemeKey="@_activeThemeKey"
+                 ActiveCustomHex="@_activeCustomHex"
+                 SavedThemeKey="@_savedThemeKey"
+                 SavedCustomHex="@_savedCustomHex"
+                 Saving="@_savingTheme"
+                 StatusMessage="@_themeStatusMessage"
+                 OnClose="CloseThemeModal"
+                 OnPreview="PreviewThemeAsync"
+                 OnSave="SaveThemeAsync"
+                 OnReset="ResetDefaultThemeAsync" />
+
 @code {
     [Parameter] public string CurrentPath { get; set; } = "/kapmanage";
 
@@ -353,6 +369,30 @@
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         if (user.Identity?.IsAuthenticated != true) return;
 
+        // Fetch saved account theme FIRST on load.
+        _themeUserKey = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                        ?? user.FindFirst("employee_code")?.Value
+                        ?? user.Identity.Name
+                        ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(_themeUserKey))
+        {
+            try
+            {
+                var saved = await UserThemes.GetAsync("kapson", _themeUserKey);
+                if (saved is not null)
+                {
+                    _savedThemeKey = saved.ThemeKey;
+                    _savedCustomHex = saved.CustomPrimaryHex;
+                    _activeThemeKey = saved.ThemeKey;
+                    _activeCustomHex = saved.CustomPrimaryHex;
+                }
+            }
+            catch
+            {
+                // Theme lookup never blocks portal render.
+            }
+        }
+
         DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity.Name ?? "Enterprise User";
         UserInitials = ComputeInitials(DisplayName);
 
@@ -429,6 +469,82 @@
         text.Contains(NavSearch.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void CloseSidebar() => SidebarOpen = false;
+
+    private bool _themeModalOpen;
+    private bool _savingTheme;
+    private bool _themeApplied;
+    private string _themeUserKey = string.Empty;
+    private string _savedThemeKey = VisplThemeCatalog.DefaultKey;
+    private string? _savedCustomHex;
+    private string _activeThemeKey = VisplThemeCatalog.DefaultKey;
+    private string? _activeCustomHex;
+    private string? _themeStatusMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_themeApplied)
+        {
+            _themeApplied = true;
+            await ApplyThemeAsync(_activeThemeKey, _activeCustomHex, persistCache: true);
+        }
+    }
+
+    private void OpenThemeModal()
+    {
+        _themeStatusMessage = null;
+        _themeModalOpen = true;
+    }
+
+    private void CloseThemeModal() => _themeModalOpen = false;
+
+    private async Task ApplyThemeAsync(string themeKey, string? customHex, bool persistCache)
+    {
+        try
+        {
+            var resolved = VisplThemeCatalog.Resolve(themeKey, customHex);
+            var payload = VisplThemeCatalog.ToJsPayload(resolved, _themeUserKey, customHex);
+            await JS.InvokeVoidAsync("visplErpTheme.apply", payload, persistCache);
+        }
+        catch { }
+    }
+
+    private async Task PreviewThemeAsync((string ThemeKey, string? CustomHex) sel)
+    {
+        _activeThemeKey = sel.ThemeKey;
+        _activeCustomHex = sel.CustomHex;
+        _themeStatusMessage = null;
+        await ApplyThemeAsync(_activeThemeKey, _activeCustomHex, persistCache: false);
+    }
+
+    private async Task SaveThemeAsync((string ThemeKey, string? CustomHex) sel)
+    {
+        if (_savingTheme) return;
+        _savingTheme = true;
+        _themeStatusMessage = null;
+        try
+        {
+            _activeThemeKey = sel.ThemeKey;
+            _activeCustomHex = sel.CustomHex;
+            if (!string.IsNullOrWhiteSpace(_themeUserKey))
+            {
+                await UserThemes.SaveAsync("kapson", _themeUserKey, _activeThemeKey, _activeCustomHex);
+            }
+            _savedThemeKey = _activeThemeKey;
+            _savedCustomHex = _activeCustomHex;
+            await ApplyThemeAsync(_savedThemeKey, _savedCustomHex, persistCache: true);
+            _themeStatusMessage = "✓ Theme saved to your account. It will load automatically on every sign-in.";
+        }
+        catch (Exception ex)
+        {
+            _themeStatusMessage = $"Could not save theme: {ex.Message}";
+        }
+        finally
+        {
+            _savingTheme = false;
+        }
+    }
+
+    private Task ResetDefaultThemeAsync() => SaveThemeAsync((VisplThemeCatalog.DefaultKey, null));
 
     private void OnSwitchPortal(ChangeEventArgs e)
     {

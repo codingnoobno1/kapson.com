@@ -62,6 +62,7 @@ public static class VisplKapsonComposition
         services.AddScoped<IStorefrontAdminManager, StorefrontAdminManager>();
         services.AddScoped<IFinSysReportsManager, FinSysReportsManager>();
         services.AddScoped<IRetailOperationsManager, RetailOperationsManager>();
+        services.AddScoped<IUserThemePreferenceManager, UserThemePreferenceManager>();
         services.AddSingleton<IExcelWorkbookService, Vispl_Kapson.BM.Excel.ExcelWorkbookService>();
         services.AddScoped<IInfraDiagnosticsManager, InfraDiagnosticsManager>();
 

@@ -1,0 +1,167 @@
+@if (IsOpen)
+{
+    <div class="vispl-theme-backdrop" @onclick="OnClose"></div>
+    <div class="vispl-theme-modal" role="dialog" aria-modal="true" aria-label="Theme Customizer">
+        <div class="vispl-theme-head">
+            <div>
+                <h2>🎨 Enterprise Theme Studio</h2>
+                <small>30 curated genre themes + custom colour · Saved per account</small>
+            </div>
+            <button type="button" class="vispl-theme-close" aria-label="Close theme picker" @onclick="OnClose">✕</button>
+        </div>
+
+        <div class="vispl-theme-body">
+            <div class="vispl-theme-toolbar">
+                <div class="vispl-theme-active-meta">
+                    <span class="vispl-theme-active-swatch"
+                          style="background: linear-gradient(135deg, @CurrentPreset.PrimaryDark 0%, @CurrentPreset.Primary 100%);"></span>
+                    <div>
+                        <strong>
+                            @CurrentPreset.Name
+                            @if (!string.IsNullOrWhiteSpace(ActiveCustomHex))
+                            {
+                                <span> · Custom (@ActiveCustomHex.ToUpperInvariant())</span>
+                            }
+                        </strong>
+                        <small>@CurrentPreset.Genre — @CurrentPreset.Tagline</small>
+                    </div>
+                    @if (HasUnsavedChanges)
+                    {
+                        <span class="vispl-theme-badge unsaved">Previewing (unsaved)</span>
+                    }
+                    else
+                    {
+                        <span class="vispl-theme-badge saved">✓ Saved to account</span>
+                    }
+                </div>
+
+                <div class="vispl-theme-actions">
+                    <label class="vispl-theme-custom-picker" title="Pick any custom colour">
+                        <input type="color" value="@CurrentPreset.Primary" @onchange="OnCustomColorChangedAsync" />
+                        <span>Custom Colour</span>
+                    </label>
+                    @if (HasUnsavedChanges)
+                    {
+                        <button type="button" class="vispl-theme-btn" disabled="@Saving" @onclick="RevertAsync">Revert</button>
+                    }
+                    <button type="button" class="vispl-theme-btn" disabled="@Saving" @onclick="OnReset">Reset Default</button>
+                    <button type="button" class="vispl-theme-btn primary" disabled="@(Saving || !HasUnsavedChanges)" @onclick="SaveAsync">
+                        @(Saving ? "Saving…" : "💾 Save to Account")
+                    </button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(StatusMessage))
+            {
+                <div class="vispl-theme-status">@StatusMessage</div>
+            }
+
+            <div class="vispl-theme-genres" role="tablist">
+                <button type="button"
+                        class="vispl-theme-genre-pill @(_selectedGenre == "All" ? "active" : "")"
+                        @onclick='() => _selectedGenre = "All"'>
+                    All Themes (@VisplThemeCatalog.Presets.Count)
+                </button>
+                @foreach (var genre in VisplThemeCatalog.Genres)
+                {
+                    var count = VisplThemeCatalog.Presets.Count(p => p.Genre == genre);
+                    <button type="button"
+                            class="vispl-theme-genre-pill @(_selectedGenre == genre ? "active" : "")"
+                            @onclick="() => _selectedGenre = genre">
+                        @genre (@count)
+                    </button>
+                }
+            </div>
+
+            @foreach (var (genre, items) in VisibleGroups)
+            {
+                <section class="vispl-theme-section">
+                    <div class="vispl-theme-section-head">
+                        <h3>@genre</h3>
+                        <span>@items.Count themes</span>
+                    </div>
+
+                    <div class="vispl-theme-grid">
+                        @foreach (var theme in items)
+                        {
+                            var isSelected = string.Equals(ActiveThemeKey, theme.Key, StringComparison.OrdinalIgnoreCase)
+                                             && string.IsNullOrWhiteSpace(ActiveCustomHex);
+                            <button type="button"
+                                    class="vispl-theme-card @(isSelected ? "selected" : "")"
+                                    @onclick="() => OnPreview.InvokeAsync((theme.Key, null))">
+                                @if (isSelected)
+                                {
+                                    <span class="vispl-theme-check" aria-label="Active">✓</span>
+                                }
+
+                                <div class="vispl-theme-mini" style="background: @theme.Canvas;">
+                                    <div class="vispl-theme-mini-top" style="background: linear-gradient(90deg, @theme.PrimaryDark, @theme.Primary);">
+                                        <b style="background: @theme.Accent;"></b>
+                                        <b style="background: rgba(255,255,255,.7);"></b>
+                                    </div>
+                                    <div class="vispl-theme-mini-side" style="background: @theme.PrimaryMid;">
+                                        <i class="on"></i>
+                                        <i></i>
+                                        <i></i>
+                                    </div>
+                                    <div class="vispl-theme-mini-body" style="background: @theme.Canvas;">
+                                        <span style="background: @theme.Surface; border-color: @theme.Border;"></span>
+                                        <span style="background: @theme.Surface; border-color: @theme.Border;"></span>
+                                    </div>
+                                </div>
+
+                                <div class="vispl-theme-card-foot">
+                                    <div>
+                                        <div class="vispl-theme-card-name">@theme.Name</div>
+                                        <div class="vispl-theme-card-sub">@theme.Tagline</div>
+                                    </div>
+                                    <span class="vispl-theme-dots" aria-hidden="true">
+                                        <i style="background: @theme.Primary;"></i>
+                                        <i style="background: @theme.Accent;"></i>
+                                        <i style="background: @theme.Canvas;"></i>
+                                    </span>
+                                </div>
+                            </button>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter, EditorRequired] public string ActiveThemeKey { get; set; } = VisplThemeCatalog.DefaultKey;
+    [Parameter] public string? ActiveCustomHex { get; set; }
+    [Parameter, EditorRequired] public string SavedThemeKey { get; set; } = VisplThemeCatalog.DefaultKey;
+    [Parameter] public string? SavedCustomHex { get; set; }
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public string? StatusMessage { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<(string ThemeKey, string? CustomHex)> OnPreview { get; set; }
+    [Parameter] public EventCallback<(string ThemeKey, string? CustomHex)> OnSave { get; set; }
+    [Parameter] public EventCallback OnReset { get; set; }
+
+    private string _selectedGenre = "All";
+
+    private VisplThemePreset CurrentPreset => VisplThemeCatalog.Resolve(ActiveThemeKey, ActiveCustomHex);
+
+    private bool HasUnsavedChanges =>
+        !string.Equals(ActiveThemeKey, SavedThemeKey, StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(ActiveCustomHex ?? "", SavedCustomHex ?? "", StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<(string Genre, IReadOnlyList<VisplThemePreset> Items)> VisibleGroups =>
+        _selectedGenre == "All"
+            ? VisplThemeCatalog.Genres.Select(g => (g, (IReadOnlyList<VisplThemePreset>)VisplThemeCatalog.Presets.Where(p => p.Genre == g).ToList()))
+            : [(_selectedGenre, VisplThemeCatalog.Presets.Where(p => p.Genre == _selectedGenre).ToList())];
+
+    private Task OnCustomColorChangedAsync(ChangeEventArgs args)
+    {
+        var hex = args.Value?.ToString();
+        return string.IsNullOrWhiteSpace(hex) ? Task.CompletedTask : OnPreview.InvokeAsync((ActiveThemeKey, hex));
+    }
+
+    private Task SaveAsync() => OnSave.InvokeAsync((ActiveThemeKey, ActiveCustomHex));
+    private Task RevertAsync() => OnPreview.InvokeAsync((SavedThemeKey, SavedCustomHex));
+}

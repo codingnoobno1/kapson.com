@@ -108,6 +108,7 @@ public static class PlatformDataServiceExtensions
 
         services.AddScoped<Vispl_Kapson.DL.ITF.IStorefrontRepository, Storefront.StorefrontRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IEnterprisePortalRepository, Enterprise.EnterprisePortalRepository>();
+        services.AddScoped<Vispl_Kapson.DL.ITF.IUserThemePreferenceRepository, Enterprise.UserThemePreferenceRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysJournalRepository, Enterprise.FinSysJournalRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IFinSysCoreRepository, Enterprise.FinSysCoreRepository>();
         services.AddScoped<Vispl_Kapson.DL.ITF.IStorefrontAdminRepository, Enterprise.StorefrontAdminRepository>();
