@@ -99,6 +99,13 @@ public sealed class KapNowServiceTests
         Assert.Contains(home.Styles, s => s.SkuCode == "TH-CHMB-IND-L");
         Assert.DoesNotContain(home.Brands, b => b.IsDefaultFlagship);
 
+        var floor = await kapnow.GetStorefrontAsync();
+        Assert.Contains(floor.Products, p => p.SkuCode == "TH-CHMB-IND-L" && p.ImageUrl == "/img/shirt.jpg");
+        Assert.Equal(3, floor.Stores.Count);
+        Assert.Contains("STR-DEL-DS1", floor.HubStoreCodes);
+        Assert.Contains("STR-CHD-02", floor.HubStoreCodes);
+        Assert.DoesNotContain("STR-LDH-01", floor.HubStoreCodes);
+
         var stock = await kapnow.GetHubStockAsync("STR-DEL-DS1", "PM-CRT-WHT-UK8");
         Assert.NotNull(stock);
         Assert.Equal(0, stock!.OnHandQty);

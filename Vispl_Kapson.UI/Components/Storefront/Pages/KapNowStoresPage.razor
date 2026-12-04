@@ -1,0 +1,132 @@
+@page "/kapnow/stores"
+@inject IKapNowService KapNowService
+@inject StorefrontSessionViewModel Session
+@inject NavigationManager Nav
+
+<PageTitle>Stores | KAPSONS NOW</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+    <KapNowChrome />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/kapnow">KAPSONS NOW</a>
+                <span>/</span>
+                <span>Stores</span>
+            </nav>
+            <h1>Stores</h1>
+            <p>@(Floor is null ? "Reading the published kapson.com store list." : $"{Floor.Stores.Count} stores. Hubs are the ones allowed for 30-minute delivery.")</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap ks-kapnow-main">
+        @if (Floor is null)
+        {
+            <div class="ks-empty">
+                <h3>Loading stores</h3>
+                <p>Names, addresses, hours, and pincodes come from the website store list.</p>
+            </div>
+        }
+        else
+        {
+            <div class="ks-editorial-split" style="margin-bottom:28px;">
+                <div class="ks-editorial-split-media">
+                    <img src="_content/Vispl_Kapson.UI/images/editorial/store-interior.jpg" alt="Kapson store interior" />
+                </div>
+                <div class="ks-editorial-split-body">
+                    <span class="ks-kicker">Same list as kapson.com/stores</span>
+                    <h2>Flagship floors and the two hubs</h2>
+                    <p>Elante and the South Delhi dark store are KAPSONS NOW hubs. Sector 17, Mohali, Ludhiana, and Jalandhar stay on the list as Click &amp; Collect. Use a store pincode to see which promise applies.</p>
+                    @if (Session.KapNow is { IsValidPincode: true } pin)
+                    {
+                        <p class="ks-kapnow-live">Pincode @pin.Pincode · @(pin.OffersThirtyMinuteDelivery ? "30-minute delivery" : "Click & Collect")</p>
+                    }
+                </div>
+            </div>
+
+            <div class="ks-tabs" role="tablist" aria-label="Cities">
+                <button type="button" class="ks-tab @(City is null ? "active" : null)" @onclick="() => City = null">All cities (@Floor.Stores.Count)</button>
+                @foreach (var city in Cities)
+                {
+                    var name = city;
+                    <button type="button" class="ks-tab @(City == name ? "active" : null)" @onclick="() => City = name">@name</button>
+                }
+            </div>
+
+            <div class="ks-stores-grid">
+                @foreach (var store in Visible)
+                {
+                    var isHub = HubCodes.Contains(store.StoreCode);
+                    var slugs = store.StockedBrandSlugs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Where(s => !string.Equals(s, "kapson", StringComparison.OrdinalIgnoreCase));
+                    <article class="ks-store-card">
+                        <span class="ks-kicker">@store.City · @store.State</span>
+                        <h3>@store.Name</h3>
+                        <p style="margin:0;font-size:.86rem;color:#555;line-height:1.6;">@store.Address, @store.City — @store.Pincode</p>
+                        <div style="font-size:.8rem;color:#3f3f42;display:grid;gap:4px;">
+                            <span><strong>Hours:</strong> @store.OpeningHours</span>
+                            <span><strong>Telephone:</strong> @store.Phone</span>
+                        </div>
+                        <div class="ks-store-services">
+                            @if (isHub)
+                            {
+                                <span class="ks-service-tag">KAPSONS NOW hub</span>
+                            }
+                            else if (store.ClickAndCollectEnabled)
+                            {
+                                <span class="ks-service-tag">Click &amp; Collect</span>
+                            }
+                        </div>
+                        <div style="padding-top:12px;border-top:1px solid #e7e5e0;">
+                            <small style="display:block;font-size:.67rem;letter-spacing:.12em;text-transform:uppercase;color:#717176;margin-bottom:8px;">Houses on the website</small>
+                            <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;">
+                                @foreach (var slug in slugs)
+                                {
+                                    var label = BrandNames.TryGetValue(slug, out var n) ? n : slug;
+                                    <a href="/kapnow/search?brand=@slug">@label</a>
+                                }
+                            </div>
+                        </div>
+                        <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" style="margin-top:auto;" @onclick="() => UseStoreAsync(store)">Check @store.Pincode</button>
+                    </article>
+                }
+            </div>
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    private KapNowStorefrontDto? Floor { get; set; }
+    private HashSet<string> HubCodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> BrandNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private string? City { get; set; }
+
+    private IEnumerable<string> Cities =>
+        Floor is null
+            ? []
+            : Floor.Stores.Select(s => s.City).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c);
+
+    private IEnumerable<StoreLocationDto> Visible =>
+        Floor is null
+            ? []
+            : Floor.Stores.Where(s => City is null || string.Equals(s.City, City, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Floor = await KapNowService.GetStorefrontAsync();
+        HubCodes = Floor.HubStoreCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        BrandNames = Floor.Brands.ToDictionary(b => b.Slug, b => b.BrandName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task UseStoreAsync(StoreLocationDto store)
+    {
+        var result = await KapNowService.CheckPincodeAsync(store.Pincode);
+        if (!result.IsValidPincode) return;
+        Session.SetKapNow(result);
+        Nav.NavigateTo("/kapnow");
+    }
+}

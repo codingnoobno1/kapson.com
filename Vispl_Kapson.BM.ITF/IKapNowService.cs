@@ -16,6 +16,8 @@ public interface IKapNowService
     Task<KapNowPriceDto?> GetHubPriceAsync(string storeCode, string skuCode, string tenantKey = "kapson", CancellationToken ct = default);
     Task<KapNowPincodeResult> CheckPincodeAsync(string? pincode, DateTimeOffset? utcNow = null, string tenantKey = "kapson", CancellationToken ct = default);
     Task<KapNowHubHome> GetHubHomeAsync(KapNowPincodeResult service, string? brandSlug = null, string tenantKey = "kapson", CancellationToken ct = default);
+    Task<KapNowStorefrontDto> GetStorefrontAsync(string tenantKey = "kapson", CancellationToken ct = default);
+    Task<IReadOnlyList<CatalogProductDto>> SearchCatalogAsync(CatalogSearchRequest request, string tenantKey = "kapson", CancellationToken ct = default);
     Task<KapNowProductView?> GetProductAsync(string skuCode, KapNowPincodeResult? service, string tenantKey = "kapson", CancellationToken ct = default);
     Task<IReadOnlyList<StoreLocationDto>> GetPickupStoresAsync(string tenantKey = "kapson", CancellationToken ct = default);
     Task<(StoreOrderSummaryDto? Order, string? Error)> PlaceOrderAsync(CreateStoreOrderRequest request, DateTimeOffset? utcNow = null, string tenantKey = "kapson", CancellationToken ct = default);

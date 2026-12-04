@@ -76,6 +76,27 @@
                 <p class="ks-pdp-tax">@item.Description</p>
             </div>
         </section>
+
+        @if (View.Detail.MoreFromBrand.Count > 0)
+        {
+            <section class="ks-section">
+                <div class="ks-wrap">
+                    <div class="ks-section-head">
+                        <div>
+                            <span class="ks-kicker">@item.BrandName</span>
+                            <h2>More from this house</h2>
+                        </div>
+                        <a class="ks-text-action" href="/kapnow/search?brand=@item.BrandSlug">All @item.BrandName</a>
+                    </div>
+                    <div class="ks-grid-4">
+                        @foreach (var more in View.Detail.MoreFromBrand.Take(4))
+                        {
+                            <ProductCard Product="more" ProductHref="@($"/kapnow/product/{more.SkuCode}")" BrandHref="@($"/kapnow/search?brand={more.BrandSlug}")" />
+                        }
+                    </div>
+                </div>
+            </section>
+        }
     }
 
     <StorefrontFooter />

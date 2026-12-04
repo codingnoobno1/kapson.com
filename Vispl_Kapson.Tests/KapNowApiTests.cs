@@ -162,6 +162,8 @@ public sealed class KapNowApiTests
         public Task<IReadOnlyList<string>> GetHubLocationCodesAsync(string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
         public Task<KapNowPincodeResult> CheckPincodeAsync(string? pincode, DateTimeOffset? utcNow = null, string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
         public Task<KapNowHubHome> GetHubHomeAsync(KapNowPincodeResult service, string? brandSlug = null, string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<KapNowStorefrontDto> GetStorefrontAsync(string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CatalogProductDto>> SearchCatalogAsync(CatalogSearchRequest request, string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
         public Task<KapNowProductView?> GetProductAsync(string skuCode, KapNowPincodeResult? service, string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<StoreLocationDto>> GetPickupStoresAsync(string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<StoreOrderSummaryDto>> GetOrdersAsync(string emailOrCustomerId, string tenantKey = "kapson", CancellationToken ct = default) => throw new NotSupportedException();

@@ -9,124 +9,298 @@
     <StorefrontHeader />
     <KapNowChrome />
 
-    <section class="ks-page-head">
+    <section class="ks-hero">
+        <img class="ks-hero-img" src="_content/Vispl_Kapson.UI/images/editorial/house-kapson.jpg" alt="Kapson Autumn Winter 2026 collection" />
+        <div class="ks-hero-scrim"></div>
         <div class="ks-wrap">
-            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
-                <a href="/">Home</a>
-                <span>/</span>
-                <a href="/about">About</a>
-                <span>/</span>
-                <span>KAPSONS NOW</span>
-            </nav>
-            <h1>@(ShowPincode ? "Where should we deliver?" : HubTitle)</h1>
-            <p>@(ShowPincode
-                ? "Enter your pincode. Elante and South Delhi hubs deliver in 30 minutes. Every other pincode is Click & Collect."
-                : Session.KapNow?.Message)</p>
+            <div class="ks-hero-content">
+                <span class="ks-kicker ks-kicker-light">KAPSONS NOW · 30-minute delivery</span>
+                <h1>The kapson.com edit, from the nearest hub.</h1>
+                <p>The same houses, the same photographs, and the same prices as the website. A hub pincode is 30-minute delivery until cutoff. Every other pincode is Click &amp; Collect.</p>
+                <div class="ks-hero-actions">
+                    <a class="ks-btn ks-btn-light" href="/kapnow/search">Shop the catalog</a>
+                    <a class="ks-btn ks-btn-outline-light" href="/kapnow/stores">See the stores</a>
+                </div>
+            </div>
         </div>
     </section>
 
-    <main class="ks-wrap ks-kapnow-main">
-        @if (ShowPincode)
-        {
+    <section class="ks-section ks-section-stone" style="padding-top:28px;padding-bottom:28px;">
+        <div class="ks-wrap">
             <form class="ks-kapnow-pin-card" @onsubmit="CheckAsync" @onsubmit:preventDefault="true">
-                <label for="kapnow-pin">Pincode</label>
+                <label for="kapnow-pin">Delivery pincode</label>
                 <div class="ks-kapnow-pin-row">
-                    <input id="kapnow-pin" inputmode="numeric" maxlength="6" placeholder="160002" @bind="PincodeInput" @bind:event="oninput" />
+                    <input id="kapnow-pin" inputmode="numeric" maxlength="6" placeholder="110048" @bind="PincodeInput" @bind:event="oninput" />
                     <button type="submit" class="ks-btn ks-btn-dark" disabled="@Checking">@(Checking ? "Checking…" : "Check pincode")</button>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(PinError))
                 {
                     <p class="ks-kapnow-error">@PinError</p>
                 }
-                <p class="ks-kapnow-hint">Elante: 160002, 160003, 160020, 160036 until 21:30. South Delhi: 110048, 110017, 110019, 110024 until 22:30.</p>
+                @if (Session.KapNow is { IsValidPincode: true } pin)
+                {
+                    <div class="ks-kapnow-status @(pin.OffersThirtyMinuteDelivery ? "is-now" : "is-collect")" role="status">
+                        <strong>@(pin.OffersThirtyMinuteDelivery ? $"30-minute delivery from {pin.HubName}" : pin.InHub ? $"{pin.HubName} · Click & Collect tonight" : "Click & Collect only")</strong>
+                        <span>@pin.Message</span>
+                    </div>
+                }
+                @if (Floor is not null)
+                {
+                    <p class="ks-kapnow-live">@Floor.Products.Count styles · @Floor.Stores.Count stores · photographs from the kapson.com catalog</p>
+                }
             </form>
-        }
-        else if (Home is not null)
-        {
-            <div class="ks-kapnow-status @(Session.KapNow?.OffersThirtyMinuteDelivery == true ? "is-now" : "is-collect")" role="status">
-                @if (Session.KapNow?.OffersThirtyMinuteDelivery == true)
-                {
-                    <strong>30-minute delivery from @Session.KapNow.HubName</strong>
-                }
-                else if (Session.KapNow?.InHub == true)
-                {
-                    <strong>@Session.KapNow.HubName · Click &amp; Collect tonight</strong>
-                }
-                else
-                {
-                    <strong>Click &amp; Collect only</strong>
-                }
-                <span>@Session.KapNow?.Message</span>
-            </div>
+        </div>
+    </section>
 
+    @if (Floor is null)
+    {
+        <main class="ks-wrap ks-kapnow-main">
+            <div class="ks-empty">
+                <h3>Loading the kapson.com catalog</h3>
+                <p>Brands, styles, photographs, and stores are read from the same published website data.</p>
+            </div>
+        </main>
+    }
+    else if (!string.IsNullOrWhiteSpace(Brand))
+    {
+        <main class="ks-wrap ks-kapnow-main">
             <div class="ks-section-head">
                 <div>
-                    <span class="ks-kicker">Brand houses at this stop</span>
-                    <h2>@(string.IsNullOrWhiteSpace(Brand) ? "Featured styles" : "Browse")</h2>
+                    <span class="ks-kicker">@BrandName</span>
+                    <h2>Styles from this house</h2>
                 </div>
-                @if (!string.IsNullOrWhiteSpace(Brand))
-                {
-                    <a class="ks-text-action" href="/kapnow">All featured</a>
-                }
+                <a class="ks-text-action" href="/kapnow">All houses</a>
             </div>
-
-            <div class="ks-tabs" role="tablist" aria-label="Hub brands">
-                <a class="ks-tab @(string.IsNullOrWhiteSpace(Brand) ? "active" : null)" href="/kapnow">All</a>
-                @foreach (var brand in Home.Brands)
-                {
-                    <a class="ks-tab @(string.Equals(Brand, brand.Slug, StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/kapnow?brand=@brand.Slug">@brand.BrandName</a>
-                }
-            </div>
-
-            @if (Home.Styles.Count == 0)
+            @if (BrandStyles.Count == 0)
             {
                 <div class="ks-empty">
-                    <h3>No styles for this filter</h3>
-                    <p>This stop is using the same kapson.com catalog. Try another house.</p>
+                    <h3>No styles for this house</h3>
+                    <p>The catalog returned no published rows for @BrandName.</p>
                 </div>
             }
             else
             {
                 <div class="ks-grid-4">
-                    @foreach (var item in Home.Styles)
+                    @foreach (var item in BrandStyles)
                     {
-                        <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow?brand={item.BrandSlug}")" />
+                        <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow?brand={item.BrandSlug}")" ShowHouseLabel="true" />
                     }
                 </div>
             }
-        }
-    </main>
+        </main>
+    }
+    else
+    {
+        <section class="ks-house-strip" aria-label="Brand houses">
+            <div class="ks-wrap ks-house-strip-grid">
+                <div>
+                    <div class="ks-house-group-head">
+                        <span>Global Partner Houses</span>
+                        <a href="/kapnow/search?ownership=ThirdParty">Shop all partners</a>
+                    </div>
+                    <div class="ks-house-links">
+                        @foreach (var brand in PartnerBrands)
+                        {
+                            <a class="ks-house-link" href="/kapnow/search?brand=@brand.Slug">
+                                @brand.BrandName
+                                <small>@brand.ProductCount</small>
+                            </a>
+                        }
+                    </div>
+                </div>
+                <div class="ks-house-divider"></div>
+                <div>
+                    <div class="ks-house-group-head">
+                        <span>House of Kapson</span>
+                        <a href="/kapnow/search?ownership=OwnBrand">Shop house labels</a>
+                    </div>
+                    <div class="ks-house-links">
+                        @foreach (var brand in HouseBrands)
+                        {
+                            <a class="ks-house-link" href="/kapnow/search?brand=@brand.Slug">
+                                @brand.BrandName
+                                <small>@brand.ProductCount</small>
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section">
+            <div class="ks-wrap">
+                <div class="ks-section-head">
+                    <div>
+                        <span class="ks-kicker">Departments</span>
+                        <h2>Curated by wardrobe</h2>
+                    </div>
+                    <a class="ks-text-action" href="/kapnow/search">Full catalog</a>
+                </div>
+                <div class="ks-dept-grid">
+                    <a class="ks-dept-tile" href="/kapnow/search?dept=Men">
+                        <img src="_content/Vispl_Kapson.UI/images/editorial/dept-men.jpg" alt="Menswear" loading="lazy" />
+                        <div class="ks-dept-caption"><small>Tailoring &amp; casual</small><strong>Menswear</strong></div>
+                    </a>
+                    <a class="ks-dept-tile" href="/kapnow/search?dept=Women">
+                        <img src="_content/Vispl_Kapson.UI/images/editorial/dept-women.jpg" alt="Womenswear" loading="lazy" />
+                        <div class="ks-dept-caption"><small>Outerwear &amp; drape</small><strong>Womenswear</strong></div>
+                    </a>
+                    <a class="ks-dept-tile" href="/kapnow/search?dept=Kids">
+                        <img src="_content/Vispl_Kapson.UI/images/editorial/dept-kids.jpg" alt="Junior and kids" loading="lazy" />
+                        <div class="ks-dept-caption"><small>Ages 2 – 14</small><strong>Junior &amp; Kids</strong></div>
+                    </a>
+                    <a class="ks-dept-tile" href="/kapnow/search?category=Footwear">
+                        <img src="_content/Vispl_Kapson.UI/images/products/puma-runner-black.jpg" alt="Footwear" loading="lazy" />
+                        <div class="ks-dept-caption"><small>Court &amp; movement</small><strong>Footwear</strong></div>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section" style="padding-top:16px;">
+            <div class="ks-wrap">
+                <div class="ks-section-head">
+                    <div>
+                        <span class="ks-kicker">Authorized international boutiques</span>
+                        <h2>Global partner houses</h2>
+                        <p>Published partner styles and their website photographs. Prices on the grid are the kapson.com catalog.</p>
+                    </div>
+                    <a class="ks-text-action" href="/kapnow/search?ownership=ThirdParty">View all partner styles</a>
+                </div>
+                <div class="ks-tabs" role="tablist" aria-label="Partner brands">
+                    <button type="button" class="ks-tab @(SelectedPartnerSlug is null ? "active" : null)" @onclick="() => SelectedPartnerSlug = null">All partners</button>
+                    @foreach (var brand in PartnerBrands)
+                    {
+                        var slug = brand.Slug;
+                        <button type="button" class="ks-tab @(SelectedPartnerSlug == slug ? "active" : null)" @onclick="() => SelectedPartnerSlug = slug">@brand.BrandName</button>
+                    }
+                </div>
+                <div class="ks-grid-4">
+                    @foreach (var item in FilteredPartner.Take(8))
+                    {
+                        <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow?brand={item.BrandSlug}")" ShowHouseLabel="true" />
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section ks-section-stone">
+            <div class="ks-wrap">
+                <div class="ks-section-head">
+                    <div>
+                        <span class="ks-kicker ks-kicker-accent">House of Kapson</span>
+                        <h2>Designed in-house</h2>
+                    </div>
+                    <a class="ks-text-action" href="/kapnow/search?ownership=OwnBrand">View all house labels</a>
+                </div>
+                <div class="ks-tabs" role="tablist" aria-label="House labels">
+                    <button type="button" class="ks-tab @(SelectedHouseSlug is null ? "active" : null)" @onclick="() => SelectedHouseSlug = null">All house labels</button>
+                    @foreach (var brand in HouseBrands)
+                    {
+                        var slug = brand.Slug;
+                        <button type="button" class="ks-tab @(SelectedHouseSlug == slug ? "active" : null)" @onclick="() => SelectedHouseSlug = slug">@brand.BrandName</button>
+                    }
+                </div>
+                <div class="ks-grid-4">
+                    @foreach (var item in FilteredHouse.Take(8))
+                    {
+                        <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow?brand={item.BrandSlug}")" ShowHouseLabel="true" />
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="ks-section">
+            <div class="ks-wrap">
+                <div class="ks-editorial-split">
+                    <div class="ks-editorial-split-media">
+                        <img src="_content/Vispl_Kapson.UI/images/editorial/store-interior.jpg" alt="Kapson store interior" loading="lazy" />
+                    </div>
+                    <div class="ks-editorial-split-body">
+                        <span class="ks-kicker">Live store list</span>
+                        <h2>@Floor.Stores.Count stores on kapson.com</h2>
+                        <p>These are the published store records, not a second list. A KAPSONS NOW hub is a store whose channel allows 30-minute delivery. The others are Click &amp; Collect.</p>
+                        <a class="ks-btn ks-btn-dark" href="/kapnow/stores">Open the store list</a>
+                    </div>
+                </div>
+                <div class="ks-stores-grid" style="margin-top:28px;">
+                    @foreach (var store in Floor.Stores)
+                    {
+                        var code = store.StoreCode;
+                        var isHub = HubCodes.Contains(code);
+                        <article class="ks-store-card">
+                            <span class="ks-kicker">@store.City · @store.State</span>
+                            <h3>@store.Name</h3>
+                            <p style="margin:0;font-size:.86rem;color:#555;line-height:1.6;">@store.Address</p>
+                            <p class="ks-about-store-meta">@store.Pincode · @store.OpeningHours</p>
+                            <div class="ks-store-services">
+                                @if (isHub)
+                                {
+                                    <span class="ks-service-tag">KAPSONS NOW hub</span>
+                                }
+                                else if (store.ClickAndCollectEnabled)
+                                {
+                                    <span class="ks-service-tag">Click &amp; Collect</span>
+                                }
+                            </div>
+                            <button type="button" class="ks-btn ks-btn-sm ks-btn-dark" @onclick="() => UseStoreAsync(store)">Use @store.Pincode</button>
+                        </article>
+                    }
+                </div>
+            </div>
+        </section>
+    }
 
     <StorefrontFooter />
 </div>
 
 @code {
-    [SupplyParameterFromQuery(Name = "change")] public string? Change { get; set; }
     [SupplyParameterFromQuery(Name = "brand")] public string? Brand { get; set; }
 
+    private KapNowStorefrontDto? Floor { get; set; }
+    private HashSet<string> HubCodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     private string PincodeInput { get; set; } = string.Empty;
     private string? PinError { get; set; }
     private bool Checking { get; set; }
-    private KapNowHubHome? Home { get; set; }
+    private string? SelectedPartnerSlug { get; set; }
+    private string? SelectedHouseSlug { get; set; }
 
-    private bool ShowPincode => Session.KapNow is not { IsValidPincode: true } || string.Equals(Change, "1", StringComparison.Ordinal);
+    private IEnumerable<BrandStorefrontDto> PartnerBrands =>
+        Floor?.Brands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "ThirdParty") ?? [];
 
-    private string HubTitle => Session.KapNow?.InHub == true
-        ? Session.KapNow.HubName ?? "Your hub"
-        : "Click & Collect";
+    private IEnumerable<BrandStorefrontDto> HouseBrands =>
+        Floor?.Brands.Where(b => !b.IsDefaultFlagship && b.OwnershipType == "OwnBrand") ?? [];
 
-    protected override async Task OnParametersSetAsync()
+    private IReadOnlyList<CatalogProductDto> FilteredPartner => Filter(Floor?.Products.Where(p => p.OwnershipType == "ThirdParty") ?? [], SelectedPartnerSlug);
+
+    private IReadOnlyList<CatalogProductDto> FilteredHouse => Filter(Floor?.Products.Where(p => p.OwnershipType == "OwnBrand") ?? [], SelectedHouseSlug);
+
+    private IReadOnlyList<CatalogProductDto> BrandStyles =>
+        Floor?.Products.Where(p => string.Equals(p.BrandSlug, Brand, StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
+
+    private string BrandName =>
+        Floor?.Brands.FirstOrDefault(b => string.Equals(b.Slug, Brand, StringComparison.OrdinalIgnoreCase))?.BrandName
+        ?? Brand
+        ?? "House";
+
+    protected override async Task OnInitializedAsync()
     {
-        if (ShowPincode)
-        {
-            PincodeInput = Session.KapNow?.Pincode ?? PincodeInput;
-            Home = null;
-            return;
-        }
+        PincodeInput = Session.KapNow?.Pincode ?? string.Empty;
+        Floor = await KapNowService.GetStorefrontAsync();
+        HubCodes = Floor.HubStoreCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (Session.KapNow is { IsValidPincode: true } pin)
+            Session.SetKapNow(await KapNowService.CheckPincodeAsync(pin.Pincode));
+    }
 
-        var fresh = await KapNowService.CheckPincodeAsync(Session.KapNow!.Pincode);
-        Session.SetKapNow(fresh);
-        Home = await KapNowService.GetHubHomeAsync(fresh, Brand);
+    private static IReadOnlyList<CatalogProductDto> Filter(IEnumerable<CatalogProductDto> source, string? slug) =>
+        string.IsNullOrWhiteSpace(slug)
+            ? source.ToList()
+            : source.Where(p => string.Equals(p.BrandSlug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private async Task UseStoreAsync(StoreLocationDto store)
+    {
+        PincodeInput = store.Pincode;
+        await CheckAsync();
     }
 
     private async Task CheckAsync()
@@ -143,13 +317,6 @@
             }
 
             Session.SetKapNow(result);
-            if (string.Equals(Change, "1", StringComparison.Ordinal))
-            {
-                Nav.NavigateTo(string.IsNullOrWhiteSpace(Brand) ? "/kapnow" : $"/kapnow?brand={Uri.EscapeDataString(Brand)}");
-                return;
-            }
-
-            Home = await KapNowService.GetHubHomeAsync(result, Brand);
         }
         finally
         {

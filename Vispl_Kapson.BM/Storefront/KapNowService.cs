@@ -213,6 +213,24 @@ public sealed class KapNowService(IStorefrontManager storefront, IStorefrontAdmi
         return new KapNowHubHome { Service = service, Brands = brands, Styles = styles };
     }
 
+    public async Task<KapNowStorefrontDto> GetStorefrontAsync(string tenantKey = "kapson", CancellationToken ct = default)
+    {
+        var brands = await storefront.GetPublishedBrandsAsync(tenantKey, ct);
+        var products = await storefront.SearchCatalogAsync(new CatalogSearchRequest { SortBy = "featured" }, tenantKey, ct);
+        var stores = await storefront.GetStoresAsync(activeOnly: true, tenantKey: tenantKey, ct: ct);
+        var hubs = await GetHubLocationCodesAsync(tenantKey, ct);
+        return new KapNowStorefrontDto
+        {
+            Brands = brands,
+            Products = products,
+            Stores = stores.OrderBy(s => s.City).ThenBy(s => s.Name).ToList(),
+            HubStoreCodes = hubs
+        };
+    }
+
+    public Task<IReadOnlyList<CatalogProductDto>> SearchCatalogAsync(CatalogSearchRequest request, string tenantKey = "kapson", CancellationToken ct = default) =>
+        storefront.SearchCatalogAsync(request, tenantKey, ct);
+
     public async Task<KapNowProductView?> GetProductAsync(string skuCode, KapNowPincodeResult? service, string tenantKey = "kapson", CancellationToken ct = default)
     {
         var detail = await storefront.GetProductDetailAsync(skuCode, tenantKey, ct);

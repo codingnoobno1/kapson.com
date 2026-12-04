@@ -2133,6 +2133,13 @@ a.ks-career-back:hover { color: #fff; border-bottom-color: #fff; }
     text-transform: uppercase;
 }
 .ks-kapnow-main { padding: 8px 0 88px; }
+.ks-kapnow-live {
+    margin: 12px 0 0;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ks-muted);
+}
 .ks-kapnow-pin-card {
     max-width: 640px;
     border: 1px solid var(--ks-line);

@@ -1,0 +1,157 @@
+@page "/kapnow/search"
+@inject IKapNowService KapNowService
+@inject NavigationManager Nav
+
+<PageTitle>@Heading | KAPSONS NOW</PageTitle>
+
+<div class="ks-shell">
+    <StorefrontHeader />
+    <KapNowChrome />
+
+    <section class="ks-page-head">
+        <div class="ks-wrap">
+            <nav class="ks-breadcrumb" aria-label="Breadcrumb">
+                <a href="/kapnow">KAPSONS NOW</a>
+                <span>/</span>
+                <span>@Heading</span>
+            </nav>
+            <h1>@Heading</h1>
+            <p>@Subtitle</p>
+        </div>
+    </section>
+
+    <main class="ks-wrap ks-kapnow-main">
+        <div class="ks-plp-toolbar">
+            <form class="ks-kapnow-pin-row" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
+                <input aria-label="Search the catalog" placeholder="Keyword, house, colour" @bind="Query" @bind:event="oninput" />
+                <button type="submit" class="ks-btn ks-btn-dark">Search</button>
+            </form>
+            <select aria-label="Sort products" value="@Sort" @onchange="OnSortAsync">
+                <option value="featured">Sort: Featured</option>
+                <option value="newest">Sort: New arrivals</option>
+                <option value="price-asc">Price: Low to high</option>
+                <option value="price-desc">Price: High to low</option>
+            </select>
+        </div>
+
+        <div class="ks-tabs" role="tablist" aria-label="Houses">
+            <a class="ks-tab @(string.IsNullOrWhiteSpace(Brand) && string.IsNullOrWhiteSpace(Ownership) ? "active" : null)" href="@Href(brand: "", ownership: "")">All</a>
+            <a class="ks-tab @(Ownership == "ThirdParty" && string.IsNullOrWhiteSpace(Brand) ? "active" : null)" href="@Href(brand: "", ownership: "ThirdParty")">Partners</a>
+            <a class="ks-tab @(Ownership == "OwnBrand" && string.IsNullOrWhiteSpace(Brand) ? "active" : null)" href="@Href(brand: "", ownership: "OwnBrand")">House of Kapson</a>
+            @foreach (var house in Houses)
+            {
+                <a class="ks-tab @(string.Equals(Brand, house.Slug, StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="@Href(brand: house.Slug, ownership: "")">@house.BrandName</a>
+            }
+        </div>
+
+        @if (Products is null)
+        {
+            <div class="ks-empty">
+                <h3>Loading styles</h3>
+                <p>Reading the published kapson.com catalog.</p>
+            </div>
+        }
+        else if (Products.Count == 0)
+        {
+            <div class="ks-empty">
+                <h3>No styles match</h3>
+                <p>The website catalog has no published row for this filter.</p>
+                <a class="ks-btn ks-btn-outline" href="/kapnow/search">Clear filters</a>
+            </div>
+        }
+        else
+        {
+            <p class="ks-kapnow-live">@Products.Count styles · photographs and prices from the kapson.com catalog</p>
+            <div class="ks-grid-4">
+                @foreach (var item in Products)
+                {
+                    <ProductCard Product="item" ProductHref="@($"/kapnow/product/{item.SkuCode}")" BrandHref="@($"/kapnow/search?brand={item.BrandSlug}")" ShowHouseLabel="true" />
+                }
+            </div>
+        }
+    </main>
+
+    <StorefrontFooter />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "brand")] public string? Brand { get; set; }
+    [SupplyParameterFromQuery(Name = "ownership")] public string? Ownership { get; set; }
+    [SupplyParameterFromQuery(Name = "dept")] public string? Dept { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] public string? Category { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? SortParam { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] public bool? NewArrivals { get; set; }
+
+    private IReadOnlyList<BrandStorefrontDto> Houses { get; set; } = [];
+    private IReadOnlyList<CatalogProductDto>? Products { get; set; }
+    private string Query { get; set; } = string.Empty;
+    private string? LoadedKey { get; set; }
+
+    private string Sort => string.IsNullOrWhiteSpace(SortParam) ? "featured" : SortParam;
+
+    private string Heading => NewArrivals == true ? "New arrivals"
+        : !string.IsNullOrWhiteSpace(Category) ? Category!
+        : Dept switch
+        {
+            "Men" => "Menswear",
+            "Women" => "Womenswear",
+            "Kids" => "Junior & Kids",
+            _ => Houses.FirstOrDefault(b => string.Equals(b.Slug, Brand, StringComparison.OrdinalIgnoreCase))?.BrandName
+                ?? (Ownership == "OwnBrand" ? "House of Kapson" : Ownership == "ThirdParty" ? "Partner houses" : "Catalog")
+        };
+
+    private string Subtitle => Products is null
+        ? "Fetching published styles and photographs from kapson.com."
+        : $"{Products.Count} published styles. Open one for the hub price and hub stock.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Query = Q ?? string.Empty;
+        if (Houses.Count == 0)
+        {
+            var floor = await KapNowService.GetStorefrontAsync();
+            Houses = floor.Brands.Where(b => !b.IsDefaultFlagship).ToList();
+        }
+
+        var key = $"{Q}|{Brand}|{Ownership}|{Dept}|{Category}|{Sort}|{NewArrivals}";
+        if (key == LoadedKey) return;
+        LoadedKey = key;
+        Products = null;
+        Products = await KapNowService.SearchCatalogAsync(new CatalogSearchRequest
+        {
+            Query = string.IsNullOrWhiteSpace(Q) ? null : Q.Trim(),
+            BrandSlug = string.IsNullOrWhiteSpace(Brand) ? null : Brand.Trim(),
+            OwnershipType = string.IsNullOrWhiteSpace(Ownership) ? null : Ownership.Trim(),
+            Gender = string.IsNullOrWhiteSpace(Dept) ? null : Dept.Trim(),
+            Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim(),
+            OnlyNewArrivals = NewArrivals == true,
+            SortBy = Sort
+        });
+    }
+
+    private void OnSortAsync(ChangeEventArgs e) =>
+        Nav.NavigateTo(Href(sort: e.Value?.ToString() ?? "featured"));
+
+    private void SearchAsync() =>
+        Nav.NavigateTo(Href(q: Query));
+
+    private string Href(string? q = null, string? brand = null, string? ownership = null, string? sort = null)
+    {
+        var query = new List<string>();
+        Add("q", q ?? Q);
+        Add("brand", brand ?? Brand);
+        Add("ownership", ownership ?? Ownership);
+        Add("dept", Dept);
+        Add("category", Category);
+        Add("sort", sort ?? (Sort == "featured" ? null : Sort));
+        if (NewArrivals == true) query.Add("new=true");
+        return query.Count == 0 ? "/kapnow/search" : "/kapnow/search?" + string.Join("&", query);
+
+        void Add(string name, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                query.Add($"{name}={Uri.EscapeDataString(value.Trim())}");
+        }
+    }
+}

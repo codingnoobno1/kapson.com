@@ -71,6 +71,18 @@ public sealed class KapNowHubHome
     public IReadOnlyList<CatalogProductDto> Styles { get; init; } = [];
 }
 
+/// <summary>
+/// The same published brands, catalog rows, and stores the website renders.
+/// Product <see cref="CatalogProductDto.ImageUrl"/> values are the website images.
+/// </summary>
+public sealed class KapNowStorefrontDto
+{
+    public IReadOnlyList<BrandStorefrontDto> Brands { get; init; } = [];
+    public IReadOnlyList<CatalogProductDto> Products { get; init; } = [];
+    public IReadOnlyList<StoreLocationDto> Stores { get; init; } = [];
+    public IReadOnlyList<string> HubStoreCodes { get; init; } = [];
+}
+
 public sealed class KapNowProductView
 {
     public required ProductDetailDto Detail { get; init; }
